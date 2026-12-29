@@ -28,7 +28,6 @@
     <string name="shortcut_none">None</string>
     <string name="shortcut_current">Current</string>
     <string name="shortcut_saved">Shortcut saved</string>
-    <string name="shortcut_keep_options">Keep at least one Options shortcut. Assign Options to another key first.</string>
     <string name="shortcuts_reset">Reset to defaults</string>
     <string name="shortcuts_reset_done">Shortcuts reset</string>
     <string name="wallpaper">Wallpaper</string>

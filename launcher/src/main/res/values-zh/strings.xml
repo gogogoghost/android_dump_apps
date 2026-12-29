@@ -28,7 +28,6 @@
     <string name="shortcut_none">无</string>
     <string name="shortcut_current">当前</string>
     <string name="shortcut_saved">已保存快捷键</string>
-    <string name="shortcut_keep_options">至少需保留一个「选项」快捷键，请先将其他按键设为选项后再修改</string>
     <string name="shortcuts_reset">恢复默认快捷键</string>
     <string name="shortcuts_reset_done">已恢复默认快捷键</string>
     <string name="wallpaper">桌面背景</string>
