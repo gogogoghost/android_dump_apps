@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/keypad_background" android:orientation="vertical">
+    <TextView android:id="@+id/title" style="@style/KeypadCompactTitle"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
+    <ImageView android:id="@+id/photo" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1"
+        android:scaleType="fitCenter" android:padding="4dp"
+        android:importantForAccessibility="no" />
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

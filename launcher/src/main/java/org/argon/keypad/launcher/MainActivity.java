@@ -32,12 +32,12 @@ public final class MainActivity extends KeyActivity {
     private static final String KEY_ORDER = "app_order";
     private static final int GRID_COLS = 3;
     private static final List<String> DEFAULT_ORDER = Arrays.asList("phone", "contacts", "messages", "calendar",
-            "clock", "calculator", "files", "settings");
+            "clock", "calculator", "files", "camera", "settings");
     private static final int[] ICONS = {R.drawable.icon_phone, R.drawable.icon_contacts, R.drawable.icon_messages,
             R.drawable.icon_calendar, R.drawable.icon_clock, R.drawable.icon_calculator,
-            R.drawable.icon_files, R.drawable.icon_settings};
+            R.drawable.icon_files, R.drawable.icon_camera, R.drawable.icon_settings};
     private static final int[] ACCENTS = {0xFF21A366, 0xFF805AD5, 0xFF2777D3,
-            0xFFEA580C, 0xFFD97706, 0xFF1597A5, 0xFF4F46E5, 0xFF68727D};
+            0xFFEA580C, 0xFFD97706, 0xFF1597A5, 0xFF4F46E5, 0xFFDC5A45, 0xFF68727D};
     private StandbyBinding standby;
     private AppGridBinding grid;
     private List<ResolveInfo> gridApps = new ArrayList<>();
@@ -130,9 +130,11 @@ public final class MainActivity extends KeyActivity {
         Intent filter = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> result = new ArrayList<>(getPackageManager().queryIntentActivities(filter, 0));
         boolean customSettings = result.stream().anyMatch(app -> (PREFIX + "settings").equals(app.activityInfo.packageName));
+        boolean customCamera = result.stream().anyMatch(app -> (PREFIX + "camera").equals(app.activityInfo.packageName));
         result.removeIf(app -> app.activityInfo.packageName.equals(getPackageName())
                 || app.activityInfo.packageName.equals("org.lineageos.trebuchet")
-                || customSettings && app.activityInfo.packageName.equals("com.android.settings"));
+                || customSettings && app.activityInfo.packageName.equals("com.android.settings")
+                || customCamera && app.activityInfo.packageName.equals("com.android.camera2"));
         Map<String, Integer> savedRank = loadSavedOrder();
         Collator collator = Collator.getInstance();
         result.sort(Comparator

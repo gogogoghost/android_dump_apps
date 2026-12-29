@@ -1,0 +1,55 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#000000">
+    <SurfaceView android:id="@+id/preview"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:layout_gravity="center" />
+    <View android:id="@+id/flash_overlay"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="#FFFFFFFF" android:alpha="0"
+        android:importantForAccessibility="no" />
+    <TextView android:id="@+id/countdown"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center" android:textColor="#FFFFFF"
+        android:textSize="54sp" android:fontFamily="sans-serif-light"
+        android:shadowColor="#CC000000" android:shadowRadius="6"
+        android:visibility="gone" />
+    <TextView android:id="@+id/status_hint"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center" android:paddingHorizontal="16dp" android:gravity="center"
+        android:textColor="@color/keypad_secondary" android:textSize="14sp"
+        android:visibility="gone" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="top" android:orientation="horizontal"
+        android:paddingTop="32dp" android:paddingHorizontal="8dp">
+        <TextView android:id="@+id/flash_badge"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:paddingHorizontal="8dp" android:paddingVertical="3dp"
+            android:background="@drawable/camera_pill"
+            android:textColor="@color/keypad_primary" android:textSize="12sp"
+            android:fontFamily="sans-serif-medium" />
+        <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+        <TextView android:id="@+id/size_badge"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:paddingHorizontal="8dp" android:paddingVertical="3dp"
+            android:background="@drawable/camera_pill"
+            android:textColor="@color/keypad_secondary" android:textSize="12sp"
+            android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="64dp"
+        android:layout_gravity="bottom" android:orientation="horizontal"
+        android:gravity="center_vertical" android:paddingHorizontal="12dp"
+        android:background="#B30D1016">
+        <Button android:id="@+id/btn_options" style="@style/KeypadSoftKey"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:gravity="start|center_vertical" android:textColor="#FFFFFF"
+            android:text="@string/options" />
+        <ImageButton android:id="@+id/btn_shutter"
+            android:layout_width="46dp" android:layout_height="46dp"
+            android:background="@drawable/shutter_btn" android:contentDescription="@string/capture" />
+        <Button android:id="@+id/btn_back" style="@style/KeypadSoftKey"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:gravity="end|center_vertical" android:textColor="#FFFFFF"
+            android:text="@string/back" />
+    </LinearLayout>
+</FrameLayout>

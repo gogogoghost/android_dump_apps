@@ -10,7 +10,8 @@ PRODUCT_PACKAGES += \
     KeypadCalendar \
     KeypadClock \
     KeypadCalculator \
-    KeypadFiles
+    KeypadFiles \
+    KeypadCamera
 
 ifneq ($(ANDROID_DUMB_APPS_INCLUDE_SYSTEMUI),false)
 PRODUCT_PACKAGES += KeypadSystemUI

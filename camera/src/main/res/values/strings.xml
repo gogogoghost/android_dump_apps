@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">Camera</string>
+    <string name="options">Options</string>
+    <string name="back">Back</string>
+    <string name="capture">Shutter</string>
+    <string name="flash">Flash</string>
+    <string name="flash_off">Off</string>
+    <string name="flash_auto">Auto</string>
+    <string name="flash_on">On</string>
+    <string name="flash_torch">Torch</string>
+    <string name="flash_label">Flash: %1$s</string>
+    <string name="resolution">Resolution</string>
+    <string name="timer">Self-timer</string>
+    <string name="timer_off">Off</string>
+    <string name="timer_sec">%1$d s</string>
+    <string name="last_photo">Last photo</string>
+    <string name="no_photos">No photos yet</string>
+    <string name="delete">Delete</string>
+    <string name="delete_confirm">Delete %1$s?</string>
+    <string name="saved">Saved</string>
+    <string name="save_failed">Failed to save photo</string>
+    <string name="camera_error">Could not open camera</string>
+    <string name="permission_hint">Allow camera and storage access to take photos.</string>
+    <string name="open_files">Open gallery folder</string>
+</resources>
