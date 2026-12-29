@@ -11,9 +11,12 @@ import static org.argon.keypad.common.R.drawable.keypad_ic_volume;
 
 import android.Manifest;
 import android.app.ActivityManager;
+import android.app.AlarmManager;
 import android.app.KeyguardManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
@@ -31,12 +34,14 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.StatFs;
 import android.provider.Settings;
+import android.telephony.TelephonyManager;
 import android.text.InputType;
 import android.text.format.DateFormat;
 import java.lang.reflect.Method;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Calendar;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -52,26 +57,66 @@ public final class MainActivity extends MenuActivity {
     private static final int PAGE_MAIN = 0;
     private static final int PAGE_WIFI = 1001;
     private static final int PAGE_BT = 1002;
+    private static final int PAGE_MOBILE = 1003;
+
+    private static final String[] TIME_ZONES = {
+            "GMT", "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Taipei", "Asia/Tokyo",
+            "Asia/Seoul", "Asia/Singapore", "Europe/London", "Europe/Paris",
+            "America/New_York", "America/Los_Angeles"
+    };
+    private static final Locale[] LOCALES = {
+            Locale.US, Locale.SIMPLIFIED_CHINESE, Locale.TRADITIONAL_CHINESE,
+            Locale.JAPAN, Locale.FRANCE, Locale.GERMANY, new Locale("es", "ES"), new Locale("ru", "RU")
+    };
+
     private int page = PAGE_MAIN;
     private int mainSelection;
-    private int parentPage = PAGE_MAIN;
     private boolean userAppsOnly;
+    private boolean btScanning;
+    private final Map<String, BluetoothDevice> discoveredBt = new LinkedHashMap<>();
+
+    private final BroadcastReceiver btReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            String action = intent.getAction();
+            if (BluetoothDevice.ACTION_FOUND.equals(action)) {
+                BluetoothDevice dev = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                if (dev != null && dev.getAddress() != null) {
+                    discoveredBt.put(dev.getAddress(), dev);
+                    if (page == PAGE_BT) render();
+                }
+            } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)) {
+                btScanning = false;
+                if (page == PAGE_BT) render();
+            } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)) {
+                if (page == PAGE_BT) render();
+            }
+        }
+    };
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         emptyIcon(keypad_ic_info);
         if (state != null) {
             page = state.getInt("page", PAGE_MAIN);
-            parentPage = state.getInt("parentPage", PAGE_MAIN);
             mainSelection = state.getInt("mainSelection", 0);
             userAppsOnly = state.getBoolean("userAppsOnly", false);
         }
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(BluetoothDevice.ACTION_FOUND);
+        filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
+        filter.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        registerReceiver(btReceiver, filter);
+    }
+
+    @Override protected void onDestroy() {
+        unregisterReceiver(btReceiver);
+        stopBtDiscovery();
+        super.onDestroy();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putInt("page", page);
-        state.putInt("parentPage", parentPage);
         state.putInt("mainSelection", page == PAGE_MAIN ? selectedPosition() : mainSelection);
         state.putBoolean("userAppsOnly", userAppsOnly);
     }
@@ -84,7 +129,8 @@ public final class MainActivity extends MenuActivity {
     @Override public void onBackPressed() {
         if (page == PAGE_MAIN) {
             finish();
-        } else if (page == PAGE_WIFI || page == PAGE_BT) {
+        } else if (page == PAGE_WIFI || page == PAGE_BT || page == PAGE_MOBILE) {
+            if (page == PAGE_BT) stopBtDiscovery();
             page = R.string.connectivity;
             render();
             selection(0);
@@ -97,7 +143,6 @@ public final class MainActivity extends MenuActivity {
 
     private void showPage(int target) {
         if (page == PAGE_MAIN) mainSelection = selectedPosition();
-        parentPage = page;
         page = target;
         render();
         selection(0);
@@ -112,21 +157,19 @@ public final class MainActivity extends MenuActivity {
         } else if (page == PAGE_BT) {
             leftLabel = org.argon.keypad.common.R.string.keypad_options;
             leftAction = () -> options(R.string.bluetooth_settings,
-                    new int[]{R.string.system_settings_link},
-                    () -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
+                    new int[]{R.string.bt_scan}, this::startBtDiscovery);
         } else if (page == R.string.apps) {
             leftLabel = org.argon.keypad.common.R.string.keypad_options;
             leftAction = () -> options(R.string.apps,
-                    new int[]{userAppsOnly ? R.string.apps_show_all : R.string.apps_user_only,
-                            R.string.system_settings_link},
-                    () -> { userAppsOnly = !userAppsOnly; render(); },
-                    () -> open(new Intent(Settings.ACTION_APPLICATION_SETTINGS)));
+                    new int[]{userAppsOnly ? R.string.apps_show_all : R.string.apps_user_only},
+                    () -> { userAppsOnly = !userAppsOnly; render(); });
         }
         menu(leftLabel, leftAction, this::onBackPressed);
 
         if (page == PAGE_MAIN) heading(getText(R.string.app_name));
         else if (page == PAGE_WIFI) heading(getText(R.string.wifi_networks));
         else if (page == PAGE_BT) heading(getText(R.string.bluetooth_settings));
+        else if (page == PAGE_MOBILE) heading(getText(R.string.mobile));
         else heading(getText(page));
 
         List<Item> rows;
@@ -134,6 +177,7 @@ public final class MainActivity extends MenuActivity {
         if (page == R.string.connectivity) rows = connections();
         else if (page == PAGE_WIFI) { rows = wifiNetworks(); emptyText = wifiEmptyText(); }
         else if (page == PAGE_BT) { rows = bluetoothDevices(); emptyText = btEmptyText(); }
+        else if (page == PAGE_MOBILE) rows = mobileInfo();
         else if (page == R.string.display) rows = display();
         else if (page == R.string.sound) rows = sound();
         else if (page == R.string.date_time) rows = dateTime();
@@ -162,7 +206,7 @@ public final class MainActivity extends MenuActivity {
         boolean is24 = DateFormat.is24HourFormat(this);
         String dtSummary = DateFormat.format(is24 ? "HH:mm" : "h:mm a", new Date()).toString();
         String langSummary = Locale.getDefault().getDisplayLanguage();
-        int appCount = getPackageManager().getInstalledApplications(0).size();
+        int appCount = appsList().size();
         KeyguardManager km = getSystemService(KeyguardManager.class);
         String secSummary = getString(km != null && km.isKeyguardSecure()
                 ? R.string.screen_lock_set : R.string.screen_lock_none);
@@ -203,25 +247,54 @@ public final class MainActivity extends MenuActivity {
                     getText(on ? R.string.enabled : R.string.disabled), on, () -> toggleBluetooth(bluetooth)));
             rows.add(new Item(keypad_ic_network, getText(R.string.bluetooth_settings),
                     on ? getString(R.string.items_summary, bluetooth.getBondedDevices().size()) : null,
-                    () -> showPage(PAGE_BT)));
+                    () -> {
+                        if (on) startBtDiscovery();
+                        showPage(PAGE_BT);
+                    }));
         }
         if (getPackageManager().hasSystemFeature("android.hardware.telephony")) {
-            rows.add(link(keypad_ic_network, R.string.mobile, Settings.ACTION_WIRELESS_SETTINGS));
+            rows.add(new Item(keypad_ic_network, getText(R.string.mobile), null, () -> showPage(PAGE_MOBILE)));
         }
         return rows;
+    }
+
+    private List<Item> mobileInfo() {
+        TelephonyManager tm = getSystemService(TelephonyManager.class);
+        String simState = getString(R.string.no_sim);
+        String carrier = "-";
+        if (tm != null) {
+            if (tm.getSimState() == TelephonyManager.SIM_STATE_READY) simState = "Ready";
+            else if (tm.getSimState() == TelephonyManager.SIM_STATE_PIN_REQUIRED) simState = "PIN required";
+            if (tm.getNetworkOperatorName() != null && !tm.getNetworkOperatorName().isEmpty()) {
+                carrier = tm.getNetworkOperatorName();
+            }
+        }
+        return Arrays.asList(
+                new Item(keypad_ic_network, getText(R.string.sim_state), simState, null),
+                new Item(keypad_ic_network, getText(R.string.carrier), carrier, null));
     }
 
     private void wifiPageOptions() {
         WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
         options(R.string.wifi_networks,
-                new int[]{R.string.wifi_scan, R.string.system_settings_link},
+                new int[]{R.string.wifi_scan, R.string.wifi_add_hidden},
                 () -> {
                     if (wifi != null && wifi.isWifiEnabled()) {
                         wifi.startScan();
                         render();
                     }
                 },
-                () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS)));
+                () -> {
+                    if (wifi == null || !wifi.isWifiEnabled()) return;
+                    input(getText(R.string.wifi_add_hidden), getText(R.string.wifi_ssid), "",
+                            InputType.TYPE_CLASS_TEXT, getText(R.string.wifi_connect), ssid -> {
+                                if (ssid.isEmpty()) return;
+                                input(ssid, getText(R.string.wifi_password), "",
+                                        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                                        getText(R.string.wifi_connect),
+                                        pwd -> connectWifi(wifi, ssid, pwd, !pwd.isEmpty()));
+                            });
+                });
     }
 
     private int wifiEmptyText() {
@@ -271,7 +344,7 @@ public final class MainActivity extends MenuActivity {
                     () -> {
                         wifi.enableNetwork(saved.networkId, true);
                         wifi.reconnect();
-                        notice(R.string.wifi_connecting, scan.SSID);
+                        noticeFmt(R.string.wifi_connecting, scan.SSID);
                     },
                     () -> {
                         wifi.removeNetwork(saved.networkId);
@@ -290,26 +363,41 @@ public final class MainActivity extends MenuActivity {
     private void connectWifi(WifiManager wifi, String ssid, String password, boolean secured) {
         WifiConfiguration cfg = new WifiConfiguration();
         cfg.SSID = "\"" + ssid + "\"";
-        if (secured) {
-            cfg.preSharedKey = "\"" + password + "\"";
-        } else {
-            cfg.allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE);
-        }
+        if (secured) cfg.preSharedKey = "\"" + password + "\"";
+        else cfg.allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE);
         int id = wifi.addNetwork(cfg);
         if (id != -1) {
             wifi.disconnect();
             wifi.enableNetwork(id, true);
             wifi.saveConfiguration();
             wifi.reconnect();
-            notice(R.string.wifi_connecting, ssid);
+            noticeFmt(R.string.wifi_connecting, ssid);
         } else {
             notice(org.argon.keypad.common.R.string.keypad_error);
         }
     }
 
+    private void startBtDiscovery() {
+        BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+        if (bt == null || !bt.isEnabled()) return;
+        if (!allowed(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            ask(Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+        discoveredBt.clear();
+        bt.cancelDiscovery();
+        btScanning = bt.startDiscovery();
+    }
+
+    private void stopBtDiscovery() {
+        BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+        if (bt != null && bt.isDiscovering()) bt.cancelDiscovery();
+        btScanning = false;
+    }
+
     private int btEmptyText() {
         BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
-        return bt == null || !bt.isEnabled() ? R.string.bt_off_hint : R.string.bt_empty;
+        if (bt == null || !bt.isEnabled()) return R.string.bt_off_hint;
+        return btScanning ? R.string.bt_scanning : R.string.bt_empty;
     }
 
     private List<Item> bluetoothDevices() {
@@ -317,24 +405,34 @@ public final class MainActivity extends MenuActivity {
         BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
         if (bt == null || !bt.isEnabled()) return rows;
         Set<BluetoothDevice> bonded = bt.getBondedDevices();
-        if (bonded == null) return rows;
-        for (BluetoothDevice dev : bonded) {
+        if (bonded != null) {
+            for (BluetoothDevice dev : bonded) {
+                String name = dev.getName() != null ? dev.getName() : dev.getAddress();
+                rows.add(new Item(keypad_ic_network, name,
+                        getString(R.string.bt_paired) + " · " + dev.getAddress(),
+                        () -> options(name, new CharSequence[]{getText(R.string.bt_unpair)},
+                                () -> {
+                                    try {
+                                        Method m = dev.getClass().getMethod("removeBond");
+                                        m.invoke(dev);
+                                        getWindow().getDecorView().postDelayed(() -> {
+                                            if (!isFinishing() && page == PAGE_BT) render();
+                                        }, 500);
+                                    } catch (Exception e) {
+                                        notice(R.string.privileged_required);
+                                    }
+                                })));
+            }
+        }
+        for (BluetoothDevice dev : discoveredBt.values()) {
+            if (bonded != null && bonded.contains(dev)) continue;
             String name = dev.getName() != null ? dev.getName() : dev.getAddress();
             rows.add(new Item(keypad_ic_network, name,
-                    getString(R.string.bt_paired) + " · " + dev.getAddress(),
-                    () -> options(name, new CharSequence[]{getText(R.string.bt_unpair), getText(R.string.system_settings_link)},
-                            () -> {
-                                try {
-                                    Method m = dev.getClass().getMethod("removeBond");
-                                    m.invoke(dev);
-                                    getWindow().getDecorView().postDelayed(() -> {
-                                        if (!isFinishing() && page == PAGE_BT) render();
-                                    }, 500);
-                                } catch (Exception e) {
-                                    open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
-                                }
-                            },
-                            () -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)))));
+                    getString(R.string.bt_available) + " · " + dev.getAddress(),
+                    () -> {
+                        bt.cancelDiscovery();
+                        dev.createBond();
+                    }));
         }
         return rows;
     }
@@ -348,7 +446,7 @@ public final class MainActivity extends MenuActivity {
                 return;
             }
         } catch (SecurityException ignored) { }
-        open(new Intent(Settings.ACTION_WIFI_SETTINGS));
+        notice(R.string.privileged_required);
     }
 
     private void toggleBluetooth(BluetoothAdapter bluetooth) {
@@ -361,7 +459,7 @@ public final class MainActivity extends MenuActivity {
                 return;
             }
         } catch (SecurityException ignored) { }
-        open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+        notice(R.string.privileged_required);
     }
 
     private List<Item> display() {
@@ -388,7 +486,7 @@ public final class MainActivity extends MenuActivity {
 
     private void openBrightnessSlider(int initial) {
         if (!Settings.System.canWrite(this)) {
-            open(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+            notice(R.string.privileged_required);
             return;
         }
         slider(getText(R.string.brightness), 15, 255, initial, 16,
@@ -432,7 +530,7 @@ public final class MainActivity extends MenuActivity {
             Settings.System.putInt(getContentResolver(), key, value);
             render();
         } else {
-            open(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+            notice(R.string.privileged_required);
         }
     }
 
@@ -491,35 +589,114 @@ public final class MainActivity extends MenuActivity {
         boolean autoTime = Settings.Global.getInt(getContentResolver(), Settings.Global.AUTO_TIME, 1) != 0;
         String now = DateFormat.format(is24 ? "yyyy-MM-dd  HH:mm" : "yyyy-MM-dd  h:mm a", new Date()).toString();
         String tz = TimeZone.getDefault().getID();
-        return Arrays.asList(
-                new Item(keypad_ic_clock, getText(R.string.current_time), now, null),
-                Item.toggle(keypad_ic_clock, getText(R.string.use_24h), null, is24, () -> {
-                    if (Settings.System.canWrite(this)) {
-                        Settings.System.putString(getContentResolver(), Settings.System.TIME_12_24, is24 ? "12" : "24");
+        List<Item> rows = new ArrayList<>();
+        rows.add(new Item(keypad_ic_clock, getText(R.string.current_time), now, null));
+        rows.add(Item.toggle(keypad_ic_clock, getText(R.string.use_24h), null, is24, () -> {
+            if (Settings.System.canWrite(this)) {
+                Settings.System.putString(getContentResolver(), Settings.System.TIME_12_24, is24 ? "12" : "24");
+                render();
+            } else {
+                notice(R.string.privileged_required);
+            }
+        }));
+        rows.add(Item.toggle(keypad_ic_clock, getText(R.string.auto_time), null, autoTime, () -> {
+            try {
+                Settings.Global.putInt(getContentResolver(), Settings.Global.AUTO_TIME, autoTime ? 0 : 1);
+                render();
+            } catch (SecurityException e) {
+                notice(R.string.privileged_required);
+            }
+        }));
+        rows.add(new Item(keypad_ic_clock, getText(R.string.timezone), tz, this::pickTimeZone));
+        if (!autoTime) {
+            rows.add(new Item(keypad_ic_clock, getText(R.string.set_date_manual), null, this::pickDate));
+            rows.add(new Item(keypad_ic_clock, getText(R.string.set_time_manual), null, this::pickTime));
+        }
+        return rows;
+    }
+
+    private void pickTimeZone() {
+        String current = TimeZone.getDefault().getID();
+        int initial = 0;
+        Runnable[] actions = new Runnable[TIME_ZONES.length];
+        for (int i = 0; i < TIME_ZONES.length; i++) {
+            String zone = TIME_ZONES[i];
+            if (zone.equals(current)) initial = i;
+            actions[i] = () -> {
+                try {
+                    AlarmManager am = getSystemService(AlarmManager.class);
+                    if (am != null) {
+                        am.setTimeZone(zone);
+                        notice(R.string.timezone_updated);
                         render();
-                    } else {
-                        open(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                                Uri.fromParts("package", getPackageName(), null)));
                     }
-                }),
-                Item.toggle(keypad_ic_clock, getText(R.string.auto_time), null, autoTime, () -> {
+                } catch (SecurityException e) {
+                    notice(R.string.privileged_required);
+                }
+            };
+        }
+        options(R.string.timezone, TIME_ZONES, initial, actions);
+    }
+
+    private void pickDate() {
+        input(getText(R.string.set_date_manual), "YYYY-MM-DD",
+                DateFormat.format("yyyy-MM-dd", new Date()).toString(),
+                InputType.TYPE_CLASS_DATETIME, getText(org.argon.keypad.common.R.string.keypad_save), text -> {
                     try {
-                        Settings.Global.putInt(getContentResolver(), Settings.Global.AUTO_TIME, autoTime ? 0 : 1);
+                        String[] p = text.split("-");
+                        Calendar c = Calendar.getInstance();
+                        c.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]));
+                        AlarmManager am = getSystemService(AlarmManager.class);
+                        if (am != null) am.setTime(c.getTimeInMillis());
+                        notice(R.string.time_updated);
                         render();
-                    } catch (SecurityException e) {
-                        open(new Intent(Settings.ACTION_DATE_SETTINGS));
+                    } catch (Exception e) {
+                        notice(e instanceof SecurityException ? R.string.privileged_required
+                                : org.argon.keypad.common.R.string.keypad_error);
                     }
-                }),
-                new Item(keypad_ic_clock, getText(R.string.timezone), tz,
-                        () -> open(new Intent(Settings.ACTION_DATE_SETTINGS))),
-                link(keypad_ic_clock, R.string.more_date_settings, Settings.ACTION_DATE_SETTINGS));
+                });
+    }
+
+    private void pickTime() {
+        input(getText(R.string.set_time_manual), "HH:MM",
+                DateFormat.format("HH:mm", new Date()).toString(),
+                InputType.TYPE_CLASS_DATETIME, getText(org.argon.keypad.common.R.string.keypad_save), text -> {
+                    try {
+                        String[] p = text.split(":");
+                        Calendar c = Calendar.getInstance();
+                        c.set(Calendar.HOUR_OF_DAY, Integer.parseInt(p[0]));
+                        c.set(Calendar.MINUTE, Integer.parseInt(p[1]));
+                        AlarmManager am = getSystemService(AlarmManager.class);
+                        if (am != null) am.setTime(c.getTimeInMillis());
+                        notice(R.string.time_updated);
+                        render();
+                    } catch (Exception e) {
+                        notice(e instanceof SecurityException ? R.string.privileged_required
+                                : org.argon.keypad.common.R.string.keypad_error);
+                    }
+                });
     }
 
     private List<Item> language() {
-        String current = Locale.getDefault().getDisplayName();
-        return Arrays.asList(
-                new Item(keypad_ic_language, getText(R.string.current_language), current, null),
-                link(keypad_ic_language, R.string.system_language_settings, Settings.ACTION_LOCALE_SETTINGS));
+        Locale current = Locale.getDefault();
+        List<Item> rows = new ArrayList<>();
+        for (Locale loc : LOCALES) {
+            boolean active = current.getLanguage().equals(loc.getLanguage())
+                    && (loc.getCountry().isEmpty() || current.getCountry().equals(loc.getCountry()));
+            String title = loc.getDisplayName(loc);
+            rows.add(Item.toggle(keypad_ic_language, title, loc.toLanguageTag(), active, () -> applyLocale(loc)));
+        }
+        return rows;
+    }
+
+    private void applyLocale(Locale loc) {
+        try {
+            Class<?> lp = Class.forName("com.android.internal.app.LocalePicker");
+            lp.getMethod("updateLocale", Locale.class).invoke(null, loc);
+            notice(R.string.language_updated);
+        } catch (Exception e) {
+            notice(R.string.privileged_required);
+        }
     }
 
     private List<Item> appsList() {
@@ -545,45 +722,36 @@ public final class MainActivity extends MenuActivity {
                 if (info.versionName != null) version = "v" + info.versionName + " · ";
             } catch (PackageManager.NameNotFoundException ignored) { }
             String summary = version + getString(isSystem ? R.string.app_system : R.string.app_user);
-            rows.add(new Item(ai.loadIcon(pm), label, summary, () -> appOptions(ai.packageName, label, !isSystem)));
+            String pkg = ai.packageName;
+            rows.add(new Item(ai.loadIcon(pm), label, summary, () -> {
+                Intent details = new Intent(this, AppDetailsActivity.class)
+                        .setAction(AppDetailsActivity.ACTION_APP_DETAILS)
+                        .setData(Uri.parse("package:" + pkg));
+                open(details);
+            }));
         }
         return rows;
-    }
-
-    private void appOptions(String pkg, String label, boolean removable) {
-        PackageManager pm = getPackageManager();
-        Intent launch = pm.getLaunchIntentForPackage(pkg);
-        List<CharSequence> labels = new ArrayList<>();
-        List<Runnable> actions = new ArrayList<>();
-        if (launch != null) {
-            labels.add(getText(R.string.app_open));
-            actions.add(() -> open(launch));
-        }
-        if (removable) {
-            labels.add(getText(R.string.app_uninstall));
-            actions.add(() -> {
-                Intent del = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg));
-                Intent preferred = new Intent(del).setPackage("org.argon.keypad.installer");
-                if (preferred.resolveActivity(pm) != null) open(preferred);
-                else open(del);
-            });
-        }
-        labels.add(getText(R.string.app_info));
-        actions.add(() -> appInfo(pkg));
-        options(label, labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
     }
 
     private List<Item> security() {
         KeyguardManager km = getSystemService(KeyguardManager.class);
         boolean secured = km != null && km.isKeyguardSecure();
         String formFactor = readProp("ro.keypad.form_factor", "candybar");
+        boolean adb = Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 0;
         return Arrays.asList(
                 new Item(keypad_ic_lock, getText(R.string.lock_now), null, this::lockKeypad),
                 new Item(keypad_ic_lock, getText(R.string.screen_lock),
                         getText(secured ? R.string.screen_lock_set : R.string.screen_lock_none),
-                        () -> open(new Intent(Settings.ACTION_SECURITY_SETTINGS))),
-                new Item(keypad_ic_info, getText(R.string.form_factor), formFactor, null),
-                link(keypad_ic_lock, R.string.system_security_settings, Settings.ACTION_SECURITY_SETTINGS));
+                        () -> notice(R.string.screen_lock_hint)),
+                Item.toggle(keypad_ic_info, getText(R.string.adb_debugging), null, adb, () -> {
+                    try {
+                        Settings.Global.putInt(getContentResolver(), Settings.Global.ADB_ENABLED, adb ? 0 : 1);
+                        render();
+                    } catch (SecurityException e) {
+                        notice(R.string.privileged_required);
+                    }
+                }),
+                new Item(keypad_ic_info, getText(R.string.form_factor), formFactor, null));
     }
 
     private void lockKeypad() {
@@ -670,11 +838,7 @@ public final class MainActivity extends MenuActivity {
         }
     }
 
-    private void notice(int resId, Object... args) {
+    private void noticeFmt(int resId, Object... args) {
         android.widget.Toast.makeText(this, getString(resId, args), android.widget.Toast.LENGTH_SHORT).show();
-    }
-
-    private Item link(int icon, int label, String action) {
-        return item(icon, label, () -> open(new Intent(action)));
     }
 }

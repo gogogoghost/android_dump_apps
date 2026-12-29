@@ -27,7 +27,7 @@ include $(BUILD_PREBUILT)
 endef
 
 $(eval $(call dumb-app-apk,KeypadLauncher,launcher,testkey,))
-$(eval $(call dumb-app-apk,KeypadSettings,settings,testkey,))
+$(eval $(call dumb-app-apk,KeypadSettings,settings,platform,true))
 $(eval $(call dumb-app-apk,KeypadPhone,phone,testkey,))
 $(eval $(call dumb-app-apk,KeypadContacts,contacts,testkey,))
 $(eval $(call dumb-app-apk,KeypadMessages,messages,testkey,))

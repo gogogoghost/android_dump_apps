@@ -203,7 +203,11 @@ public final class MainActivity extends KeyActivity {
             actions.add(() -> confirmUninstall(pkg, appLabel));
         }
         labels.add(getText(R.string.app_info));
-        actions.add(() -> appInfo(pkg));
+        actions.add(() -> {
+            Intent details = new Intent("org.argon.keypad.action.APP_DETAILS", Uri.parse("package:" + pkg));
+            if (details.resolveActivity(getPackageManager()) != null) open(details);
+            else appInfo(pkg);
+        });
         options(appLabel, labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
     }
 
