@@ -14,5 +14,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <activity android:name=".ShortcutsActivity" android:exported="true" android:label="@string/home_shortcuts">
+            <intent-filter>
+                <action android:name="cc.jaxy.oos.action.HOME_SHORTCUTS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

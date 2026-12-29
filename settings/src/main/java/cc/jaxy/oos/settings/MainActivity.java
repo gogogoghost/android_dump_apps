@@ -7,6 +7,7 @@ import static cc.jaxy.oos.common.R.drawable.keypad_ic_bluetooth;
 import static cc.jaxy.oos.common.R.drawable.keypad_ic_clock;
 import static cc.jaxy.oos.common.R.drawable.keypad_ic_dev;
 import static cc.jaxy.oos.common.R.drawable.keypad_ic_display;
+import static cc.jaxy.oos.common.R.drawable.keypad_ic_edit;
 import static cc.jaxy.oos.common.R.drawable.keypad_ic_info;
 import static cc.jaxy.oos.common.R.drawable.keypad_ic_language;
 import static cc.jaxy.oos.common.R.drawable.keypad_ic_lock;
@@ -344,6 +345,9 @@ public final class MainActivity extends MenuActivity {
         List<Item> rows = new ArrayList<>();
         rows.add(new Item(keypad_ic_network, getText(R.string.connectivity), netSummary, () -> showPage(R.string.connectivity)));
         rows.add(new Item(keypad_ic_display, getText(R.string.display), percent(br), () -> showPage(R.string.display)));
+        rows.add(new Item(keypad_ic_edit, getText(R.string.home_shortcuts),
+                getText(R.string.home_shortcuts_summary),
+                () -> open(new Intent("cc.jaxy.oos.action.HOME_SHORTCUTS"))));
         rows.add(new Item(keypad_ic_volume, getText(R.string.sound), sndSummary, () -> showPage(R.string.sound)));
         rows.add(new Item(keypad_ic_battery, getText(R.string.battery), battSummary, () -> showPage(R.string.battery)));
         rows.add(new Item(keypad_ic_storage, getText(R.string.storage), storageSummary, () -> showPage(R.string.storage)));

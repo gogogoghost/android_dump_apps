@@ -37,6 +37,8 @@
     <string name="no_sim">No SIM</string>
 
     <string name="display">Display</string>
+    <string name="home_shortcuts">Home shortcuts</string>
+    <string name="home_shortcuts_summary">Soft keys &amp; arrow keys</string>
     <string name="auto_brightness">Auto brightness</string>
     <string name="brightness">Brightness</string>
     <string name="screen_timeout">Screen timeout</string>

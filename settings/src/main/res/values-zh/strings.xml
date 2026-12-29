@@ -37,6 +37,8 @@
     <string name="no_sim">无 SIM 卡</string>
 
     <string name="display">显示</string>
+    <string name="home_shortcuts">首页快捷键</string>
+    <string name="home_shortcuts_summary">自定义功能键与方向键</string>
     <string name="auto_brightness">自动亮度</string>
     <string name="brightness">屏幕亮度</string>
     <string name="screen_timeout">自动息屏</string>

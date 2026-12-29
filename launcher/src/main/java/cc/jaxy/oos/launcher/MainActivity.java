@@ -142,6 +142,7 @@ public final class MainActivity extends KeyActivity {
     @Override protected void onResume() {
         super.onResume();
         updateDate();
+        if (standby != null) applyStandbyShortcuts();
         if (grid != null && movingIndex < 0) refreshGrid();
     }
 
@@ -159,13 +160,82 @@ public final class MainActivity extends KeyActivity {
         bindActions(standby.actions);
         standby.actions.getRoot().setBackgroundColor(0);
         setContentView(standby.getRoot());
-        standby.events.setOnClickListener(view -> openEvents());
-        standby.shortcutUp.setOnClickListener(view -> openEvents());
-        standby.shortcutLeft.setOnClickListener(view -> suiteApp("messages"));
-        standby.shortcutRight.setOnClickListener(view -> suiteApp("clock"));
-        standby.shortcutDown.setOnClickListener(view -> contacts());
-        softKeys(R.string.options, this::showOptions, R.string.menu, this::showMenu, R.string.contacts, this::contacts);
+        standby.shortcutUp.setOnClickListener(view -> runShortcut(HomeShortcuts.Slot.DPAD_UP));
+        standby.shortcutLeft.setOnClickListener(view -> runShortcut(HomeShortcuts.Slot.DPAD_LEFT));
+        standby.shortcutRight.setOnClickListener(view -> runShortcut(HomeShortcuts.Slot.DPAD_RIGHT));
+        standby.shortcutDown.setOnClickListener(view -> runShortcut(HomeShortcuts.Slot.DPAD_DOWN));
+        applyStandbyShortcuts();
         updateDate();
+    }
+
+    private void applyStandbyShortcuts() {
+        if (standby == null) return;
+        String leftTarget = HomeShortcuts.get(this, HomeShortcuts.Slot.SOFT_LEFT);
+        String rightTarget = HomeShortcuts.get(this, HomeShortcuts.Slot.SOFT_RIGHT);
+        boolean hasLeft = !HomeShortcuts.isNone(leftTarget);
+        boolean hasRight = !HomeShortcuts.isNone(rightTarget);
+        softKeys(
+                hasLeft ? HomeShortcuts.softKeyLabelFor(this, leftTarget) : null,
+                hasLeft ? () -> runShortcutTarget(leftTarget) : null,
+                getText(R.string.menu),
+                this::showMenu,
+                hasRight ? HomeShortcuts.softKeyLabelFor(this, rightTarget) : null,
+                hasRight ? () -> runShortcutTarget(rightTarget) : null);
+
+        boolean anyDpad = false;
+        anyDpad |= bindDpadHint(standby.shortcutUp, standby.shortcutUpLabel, HomeShortcuts.Slot.DPAD_UP);
+        anyDpad |= bindDpadHint(standby.shortcutLeft, standby.shortcutLeftLabel, HomeShortcuts.Slot.DPAD_LEFT);
+        anyDpad |= bindDpadHint(standby.shortcutRight, standby.shortcutRightLabel, HomeShortcuts.Slot.DPAD_RIGHT);
+        anyDpad |= bindDpadHint(standby.shortcutDown, standby.shortcutDownLabel, HomeShortcuts.Slot.DPAD_DOWN);
+        standby.shortcutBar.setVisibility(anyDpad ? View.VISIBLE : View.GONE);
+    }
+
+    private boolean bindDpadHint(View container, android.widget.TextView labelView, HomeShortcuts.Slot slot) {
+        String target = HomeShortcuts.get(this, slot);
+        CharSequence label = HomeShortcuts.shortLabelFor(this, target);
+        if (HomeShortcuts.isNone(target) || label.length() == 0) {
+            container.setVisibility(View.GONE);
+            return false;
+        }
+        container.setVisibility(View.VISIBLE);
+        labelView.setText(label);
+        return true;
+    }
+
+    private void runShortcut(HomeShortcuts.Slot slot) {
+        runShortcutTarget(HomeShortcuts.get(this, slot));
+    }
+
+    private void runShortcutTarget(String target) {
+        if (HomeShortcuts.isNone(target)) return;
+        switch (target) {
+            case HomeShortcuts.ACTION_EVENTS:
+                openEvents();
+                return;
+            case HomeShortcuts.ACTION_OPTIONS:
+                showOptions();
+                return;
+            case HomeShortcuts.ACTION_FLASHLIGHT:
+                toggleTorch();
+                return;
+            case HomeShortcuts.ACTION_SILENT:
+                toggleSilentMode();
+                return;
+            case HomeShortcuts.ACTION_LOCK:
+                lockKeypad();
+                return;
+            default:
+                break;
+        }
+        String pkg = HomeShortcuts.appPackage(target);
+        if (pkg != null) {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (launch != null) {
+                open(launch);
+            } else {
+                notice(cc.jaxy.oos.common.R.string.keypad_unavailable);
+            }
+        }
     }
 
     private void updateDate() {
@@ -362,17 +432,23 @@ public final class MainActivity extends KeyActivity {
     private void showOptions() {
         List<CharSequence> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
-        labels.add(getText(R.string.events));
+        labels.add(getText(R.string.notifications));
         actions.add(this::openEvents);
         if (torchAvailable()) {
             labels.add(getText(torchOn ? R.string.flashlight_on : R.string.flashlight_off));
             actions.add(this::toggleTorch);
         }
+        labels.add(getText(R.string.home_shortcuts));
+        actions.add(this::openShortcuts);
         labels.add(getText(R.string.settings));
         actions.add(() -> suiteApp("settings"));
         labels.add(getText(R.string.lock));
         actions.add(this::lockKeypad);
         options(R.string.options, labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
+    }
+
+    private void openShortcuts() {
+        open(new Intent(this, ShortcutsActivity.class));
     }
 
     private void openEvents() {
@@ -439,13 +515,14 @@ public final class MainActivity extends KeyActivity {
         }
         if (standby != null) {
             int code = event.getKeyCode();
-            Runnable shortcut = null;
-            if (code == KeyEvent.KEYCODE_DPAD_UP) shortcut = this::openEvents;
-            else if (code == KeyEvent.KEYCODE_DPAD_DOWN) shortcut = this::contacts;
-            else if (code == KeyEvent.KEYCODE_DPAD_LEFT) shortcut = () -> suiteApp("messages");
-            else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) shortcut = () -> suiteApp("clock");
-            if (shortcut != null) {
-                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) shortcut.run();
+            HomeShortcuts.Slot slot = null;
+            if (code == KeyEvent.KEYCODE_DPAD_UP) slot = HomeShortcuts.Slot.DPAD_UP;
+            else if (code == KeyEvent.KEYCODE_DPAD_DOWN) slot = HomeShortcuts.Slot.DPAD_DOWN;
+            else if (code == KeyEvent.KEYCODE_DPAD_LEFT) slot = HomeShortcuts.Slot.DPAD_LEFT;
+            else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) slot = HomeShortcuts.Slot.DPAD_RIGHT;
+            else if (code == KeyEvent.KEYCODE_BACK) slot = HomeShortcuts.Slot.SOFT_RIGHT;
+            if (slot != null) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) runShortcut(slot);
                 return true;
             }
         }

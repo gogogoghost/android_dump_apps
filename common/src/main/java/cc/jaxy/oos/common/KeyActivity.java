@@ -32,11 +32,18 @@ public abstract class KeyActivity extends Activity {
 
     protected final void softKeys(int leftLabel, Runnable left, int centerLabel, Runnable center,
             int rightLabel, Runnable right) {
+        softKeys(leftLabel == 0 ? null : getText(leftLabel), left,
+                centerLabel == 0 ? null : getText(centerLabel), center,
+                rightLabel == 0 ? null : getText(rightLabel), right);
+    }
+
+    protected final void softKeys(CharSequence leftLabel, Runnable left, CharSequence centerLabel, Runnable center,
+            CharSequence rightLabel, Runnable right) {
         setSoftKeys(actions, leftLabel, left, centerLabel, center, rightLabel, right);
     }
 
-    private void setSoftKeys(KeypadActionsBinding bar, int leftLabel, Runnable left,
-            int centerLabel, Runnable center, int rightLabel, Runnable right) {
+    private void setSoftKeys(KeypadActionsBinding bar, CharSequence leftLabel, Runnable left,
+            CharSequence centerLabel, Runnable center, CharSequence rightLabel, Runnable right) {
         bar.getRoot().setVisibility(View.VISIBLE);
         bindButton(bar.left, leftLabel, left);
         bindButton(bar.center, centerLabel, center);
@@ -46,9 +53,9 @@ public abstract class KeyActivity extends Activity {
         if (right == null) bar.right.setVisibility(View.INVISIBLE);
     }
 
-    private void bindButton(Button button, int label, Runnable action) {
+    private void bindButton(Button button, CharSequence label, Runnable action) {
         button.setVisibility(action == null ? View.GONE : View.VISIBLE);
-        if (action != null) button.setText(label);
+        if (action != null) button.setText(label == null ? "" : label);
         button.setOnClickListener(action == null ? null : view -> action.run());
     }
 
