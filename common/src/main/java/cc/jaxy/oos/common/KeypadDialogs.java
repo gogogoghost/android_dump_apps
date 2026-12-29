@@ -142,6 +142,18 @@ public final class KeypadDialogs {
             dialog.dismiss();
             if (onSubmit != null) onSubmit.accept(value);
         };
+        sheet.input.setOnEditorActionListener((v, actionId, event) -> {
+            submit.run();
+            return true;
+        });
+        sheet.input.setOnKeyListener((v, key, event) -> {
+            if ((key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER)
+                    && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) submit.run();
+                return true;
+            }
+            return false;
+        });
         bindSoftKeys(sheet.actions, null, null, positiveLabel, submit,
                 context.getText(R.string.keypad_cancel), dialog::dismiss);
         dialog.setOnKeyListener((window, key, event) -> {
@@ -149,7 +161,8 @@ public final class KeypadDialogs {
                 if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) dialog.dismiss();
                 return true;
             }
-            if (key == KeyEvent.KEYCODE_ENTER && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0) {
+            if ((key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER)
+                    && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0) {
                 if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) submit.run();
                 return true;
             }

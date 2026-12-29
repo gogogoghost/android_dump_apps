@@ -90,10 +90,17 @@ public final class MainActivity extends KeyActivity {
             submitUrlInput();
             return true;
         });
+        binding.urlInput.setOnFocusChangeListener((v, hasFocus) -> {
+            if (viewMode == MODE_HOME) {
+                binding.softCenter.setText(hasFocus ? R.string.go : R.string.open);
+            }
+        });
         binding.urlInput.setOnKeyListener((v, keyCode, event) -> {
             if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
-                    && event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-                submitUrlInput();
+                    && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                    submitUrlInput();
+                }
                 return true;
             }
             return false;
@@ -280,8 +287,7 @@ public final class MainActivity extends KeyActivity {
             return "https://" + s;
         }
         String enc = URLEncoder.encode(s, StandardCharsets.UTF_8);
-        boolean zh = Locale.getDefault().getLanguage().startsWith("zh");
-        return zh ? "https://m.baidu.com/s?word=" + enc : "https://lite.duckduckgo.com/lite/?q=" + enc;
+        return "https://www.google.com/search?q=" + enc;
     }
 
     private void openUrl(String url, boolean readerMode) {
@@ -450,6 +456,11 @@ public final class MainActivity extends KeyActivity {
         // Home page keypad shortcuts
         if (viewMode == MODE_HOME) {
             if (binding.urlInput.hasFocus()) {
+                if ((key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER)
+                        && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0) {
+                    if (action == KeyEvent.ACTION_UP && !event.isCanceled()) submitUrlInput();
+                    return true;
+                }
                 if (key == KeyEvent.KEYCODE_DPAD_DOWN && action == KeyEvent.ACTION_DOWN && !homeItems.isEmpty()) {
                     binding.bookmarkList.requestFocus();
                     binding.bookmarkList.setSelection(0);

@@ -27,11 +27,12 @@ final class BookmarkStore {
     private static final String KEY_READER_SP = "reader_sp";
 
     private static final List<Entry> DEFAULTS = Arrays.asList(
-            new Entry("Baidu", "https://m.baidu.com"),
-            new Entry("Bing", "https://cn.bing.com"),
-            new Entry("Wikipedia", "https://zh.m.wikipedia.org"),
+            new Entry("Google", "https://www.google.com"),
             new Entry("DuckDuckGo Lite", "https://lite.duckduckgo.com/lite/"),
-            new Entry("GitHub", "https://github.com")
+            new Entry("Wikipedia", "https://m.wikipedia.org"),
+            new Entry("GitHub", "https://github.com"),
+            new Entry("Hacker News", "https://news.ycombinator.com"),
+            new Entry("BBC News", "https://www.bbc.com/news")
     );
 
     private final SharedPreferences prefs;
