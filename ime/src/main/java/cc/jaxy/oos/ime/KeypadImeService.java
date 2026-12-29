@@ -324,8 +324,9 @@ public final class KeypadImeService extends InputMethodService {
                 if (event.getRepeatCount() == 0) ic.commitText("#", 1);
                 return true;
             }
-            if (keyCode == KeyEvent.KEYCODE_DEL) {
+            if (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_ENDCALL) {
                 ic.deleteSurroundingText(1, 0);
+                vibrateTick();
                 return true;
             }
             if (keyCode == KeyEvent.KEYCODE_BACK) {
@@ -400,11 +401,25 @@ public final class KeypadImeService extends InputMethodService {
             }
         }
 
-        if (keyCode == KeyEvent.KEYCODE_DEL) {
-            if (isComposing()) deleteLastComposing(ic);
-            else {
-                resetMultiTap();
-                ic.deleteSurroundingText(1, 0);
+        if (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_ENDCALL) {
+            if (event.getRepeatCount() == 0) {
+                longBackHandled = false;
+                if (isComposing()) {
+                    deleteLastComposing(ic);
+                    vibrateTick();
+                } else if (hasTextBeforeCursor(ic)) {
+                    resetMultiTap();
+                    ic.deleteSurroundingText(1, 0);
+                    vibrateTick();
+                }
+            } else {
+                if (isComposing()) {
+                    resetComposing(true);
+                    longBackHandled = true;
+                } else if (!longBackHandled && hasTextBeforeCursor(ic)) {
+                    resetMultiTap();
+                    ic.deleteSurroundingText(1, 0);
+                }
             }
             return true;
         }
@@ -823,7 +838,8 @@ public final class KeypadImeService extends InputMethodService {
         int pageStart = pickerPage * 9;
         int pageCount = Math.min(9, items.size() - pageStart);
 
-        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_F2 || keyCode == KeyEvent.KEYCODE_SOFT_RIGHT) {
+        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ENDCALL
+                || keyCode == KeyEvent.KEYCODE_F2 || keyCode == KeyEvent.KEYCODE_SOFT_RIGHT) {
             overlay = 0;
             renderAll();
             return true;
@@ -916,7 +932,7 @@ public final class KeypadImeService extends InputMethodService {
 
     private boolean handleModePickerKeyDown(int keyCode, KeyEvent event) {
         if (event.getRepeatCount() > 0) return true;
-        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_POUND) {
+        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ENDCALL || keyCode == KeyEvent.KEYCODE_POUND) {
             if (keyCode == KeyEvent.KEYCODE_POUND) longPoundHandled = true;
             overlay = 0;
             renderAll();

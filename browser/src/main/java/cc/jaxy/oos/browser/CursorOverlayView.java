@@ -3,15 +3,16 @@ package cc.jaxy.oos.browser;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.util.AttributeSet;
 import android.view.View;
 
-/** High-contrast dark solid button cursor for D-pad browsing on light and dark webpages. */
+/** High-contrast dark solid arrow cursor for D-pad browsing on both light and dark webpages. */
 public final class CursorOverlayView extends View {
     private final Paint outerHalo = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint bodyFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint accentRing = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint centerDot = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint innerRim = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path arrow = new Path();
     private float cx = -1f;
     private float cy = -1f;
     private boolean pressing;
@@ -22,18 +23,17 @@ public final class CursorOverlayView extends View {
         setClickable(false);
 
         outerHalo.setStyle(Paint.Style.STROKE);
-        outerHalo.setStrokeWidth(dp(2.0f));
-        outerHalo.setColor(0xEEFFFFFF);
+        outerHalo.setStrokeJoin(Paint.Join.ROUND);
+        outerHalo.setStrokeWidth(dp(3.0f));
+        outerHalo.setColor(0xF2FFFFFF);
 
-        bodyFill.setStyle(Paint.Style.FILL);
-        bodyFill.setColor(0xEB11151E);
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor(0xFF11151E);
 
-        accentRing.setStyle(Paint.Style.STROKE);
-        accentRing.setStrokeWidth(dp(1.5f));
-        accentRing.setColor(0xFFFF7A00);
-
-        centerDot.setStyle(Paint.Style.FILL);
-        centerDot.setColor(0xFFFF7A00);
+        innerRim.setStyle(Paint.Style.STROKE);
+        innerRim.setStrokeJoin(Paint.Join.ROUND);
+        innerRim.setStrokeWidth(dp(1.2f));
+        innerRim.setColor(0xFFFF7A00);
     }
 
     public float cursorX() { return cx < 0 ? getWidth() * 0.5f : cx; }
@@ -58,7 +58,7 @@ public final class CursorOverlayView extends View {
         }
         float nx = cx + dx;
         float ny = cy + dy;
-        float pad = dp(9f);
+        float pad = dp(6f);
         float overX = 0f;
         float overY = 0f;
         if (nx < pad) { overX = nx - pad; nx = pad; }
@@ -86,23 +86,31 @@ public final class CursorOverlayView extends View {
             cx = w * 0.5f;
             cy = h * 0.4f;
         } else {
-            cx = Math.max(dp(9f), Math.min(w - dp(9f), cx));
-            cy = Math.max(dp(9f), Math.min(h - dp(9f), cy));
+            cx = Math.max(dp(6f), Math.min(w - dp(6f), cx));
+            cy = Math.max(dp(6f), Math.min(h - dp(6f), cy));
         }
     }
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (cx < 0 || cy < 0) return;
-        float r = dp(pressing ? 7.0f : 8.5f);
-        bodyFill.setColor(pressing ? 0xE6FF7A00 : 0xEB11151E);
-        centerDot.setColor(pressing ? 0xFF11151E : 0xFFFF7A00);
+        float s = dp(1f);
+        fill.setColor(pressing ? 0xFFFF7A00 : 0xFF11151E);
 
-        // Dark solid button + white outer halo (visible on dark backgrounds) + orange rim & pinpoint dot
-        canvas.drawCircle(cx, cy, r + dp(1.1f), outerHalo);
-        canvas.drawCircle(cx, cy, r, bodyFill);
-        canvas.drawCircle(cx, cy, r - dp(0.6f), accentRing);
-        canvas.drawCircle(cx, cy, dp(2.0f), centerDot);
+        arrow.reset();
+        arrow.moveTo(cx, cy);
+        arrow.lineTo(cx, cy + 17.5f * s);
+        arrow.lineTo(cx + 4.8f * s, cy + 13.4f * s);
+        arrow.lineTo(cx + 8.4f * s, cy + 20.0f * s);
+        arrow.lineTo(cx + 11.4f * s, cy + 18.4f * s);
+        arrow.lineTo(cx + 7.8f * s, cy + 11.8f * s);
+        arrow.lineTo(cx + 13.6f * s, cy + 11.8f * s);
+        arrow.close();
+
+        // White outer halo (visible on dark headers) + dark solid arrow fill (visible on white pages) + orange rim
+        canvas.drawPath(arrow, outerHalo);
+        canvas.drawPath(arrow, fill);
+        canvas.drawPath(arrow, innerRim);
     }
 
     private float dp(float v) {
