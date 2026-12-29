@@ -10,7 +10,7 @@ import com.android.internal.policy.IKeyguardDrawnCallback;
 import com.android.internal.policy.IKeyguardExitCallback;
 import com.android.internal.policy.IKeyguardService;
 import com.android.internal.policy.IKeyguardStateCallback;
-import org.argon.keypad.systemui.Shell;
+import cc.jaxy.oos.systemui.Shell;
 
 public final class KeyguardService extends Service {
     private Shell shell;

@@ -65,7 +65,7 @@
         <activity android:name=".AppDetailsActivity" android:exported="true"
             android:label="@string/app_details_title">
             <intent-filter android:priority="100">
-                <action android:name="org.argon.keypad.action.APP_DETAILS" />
+                <action android:name="cc.jaxy.oos.action.APP_DETAILS" />
                 <action android:name="android.settings.APPLICATION_DETAILS_SETTINGS" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="package" />

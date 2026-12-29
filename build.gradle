@@ -9,7 +9,7 @@ subprojects {
     }
     def configureAndroid = {
         android {
-            namespace = 'org.argon.keypad.' + project.name
+            namespace = 'cc.jaxy.oos.' + project.name
             compileSdk = 36
             defaultConfig {
                 minSdk = 26

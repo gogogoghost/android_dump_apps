@@ -1,4 +1,4 @@
-<org.argon.keypad.systemui.StatusWindow xmlns:android="http://schemas.android.com/apk/res/android"
+<cc.jaxy.oos.systemui.StatusWindow xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@android:color/transparent" android:orientation="vertical">
     <LinearLayout android:id="@+id/strip" android:layout_width="match_parent" android:layout_height="28dp"
@@ -20,9 +20,9 @@
             android:textSize="10.5sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
             android:visibility="gone" android:importantForAccessibility="no" />
         <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-        <org.argon.keypad.systemui.StatusGlyph android:id="@+id/wifi" android:layout_width="17dp"
+        <cc.jaxy.oos.systemui.StatusGlyph android:id="@+id/wifi" android:layout_width="17dp"
             android:layout_height="15dp" android:layout_marginEnd="6dp" android:visibility="gone" />
-        <org.argon.keypad.systemui.StatusGlyph android:id="@+id/battery_icon" android:layout_width="21dp"
+        <cc.jaxy.oos.systemui.StatusGlyph android:id="@+id/battery_icon" android:layout_width="21dp"
             android:layout_height="14dp" android:visibility="gone" />
         <TextView android:id="@+id/battery_percent" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="3dp" android:textColor="@color/keypad_secondary" android:textSize="12.5sp"
@@ -34,4 +34,4 @@
     </LinearLayout>
     <FrameLayout android:id="@+id/body" android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1" android:visibility="gone" />
-</org.argon.keypad.systemui.StatusWindow>
+</cc.jaxy.oos.systemui.StatusWindow>

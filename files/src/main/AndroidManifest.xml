@@ -13,7 +13,7 @@
             </intent-filter>
         </activity>
         <provider android:name=".ApkFileProvider"
-            android:authorities="org.argon.keypad.files.provider"
+            android:authorities="cc.jaxy.oos.files.provider"
             android:exported="false"
             android:grantUriPermissions="true" />
     </application>

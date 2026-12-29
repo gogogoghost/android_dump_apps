@@ -11,7 +11,7 @@
         android:drawableStart="@drawable/contact_search_icon" android:drawablePadding="8dp"
         android:background="@drawable/keypad_pill"
         android:textSize="14sp" android:textColor="@color/keypad_secondary" android:text="@string/search_hint" />
-    <org.argon.keypad.common.KeypadEditText android:id="@+id/search" android:layout_width="match_parent"
+    <cc.jaxy.oos.common.KeypadEditText android:id="@+id/search" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:hint="@string/search" android:singleLine="true"
         android:layout_marginHorizontal="8dp" android:layout_marginTop="6dp" android:minHeight="34dp"
         android:paddingHorizontal="10dp" android:background="@drawable/keypad_entry"
