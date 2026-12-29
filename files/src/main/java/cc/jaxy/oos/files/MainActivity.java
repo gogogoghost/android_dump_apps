@@ -36,6 +36,10 @@ public final class MainActivity extends KeyActivity {
     private static final int SORT_NAME = 0;
     private static final int SORT_SIZE = 1;
     private static final int SORT_DATE = 2;
+    private static final int MODE_BROWSE = 0;
+    private static final int MODE_PICK_FILE = 1;
+    private static final int MODE_PICK_TREE = 2;
+    private static final int MODE_CREATE_FILE = 3;
     private static final String[] TEXT_EXTS = {".txt", ".log", ".md", ".json", ".xml", ".conf", ".ini", ".sh", ".csv", ".prop"};
     private static final String[] IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"};
 
@@ -52,9 +56,14 @@ public final class MainActivity extends KeyActivity {
     private File clipboardFile;
     private boolean clipboardMove;
     private int sortMode = SORT_NAME;
+    private int mode = MODE_BROWSE;
+    private final List<String> mimeFilters = new ArrayList<>();
+    private boolean showAllInPicker;
+    private String createTitle = "untitled";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        parseLaunchMode(getIntent());
         internalRoot = Environment.getExternalStorageDirectory();
         rootDir = internalRoot;
         currentDir = rootDir;
@@ -70,8 +79,35 @@ public final class MainActivity extends KeyActivity {
                 if (candidate.isDirectory()) currentDir = candidate;
             }
             sortMode = state.getInt("sort", SORT_NAME);
+            showAllInPicker = state.getBoolean("showAll", false);
         }
         showBrowser();
+    }
+
+    private void parseLaunchMode(Intent intent) {
+        mode = MODE_BROWSE;
+        mimeFilters.clear();
+        if (intent == null || intent.getAction() == null) return;
+        String action = intent.getAction();
+        if (Intent.ACTION_OPEN_DOCUMENT.equals(action) || Intent.ACTION_GET_CONTENT.equals(action)) {
+            mode = MODE_PICK_FILE;
+            String[] extraMimes = intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES);
+            if (extraMimes != null) {
+                for (String m : extraMimes) {
+                    if (m != null && !m.trim().isEmpty()) mimeFilters.add(m.trim().toLowerCase(Locale.US));
+                }
+            }
+            if (mimeFilters.isEmpty()) {
+                String type = intent.getType();
+                if (type != null && !type.trim().isEmpty()) mimeFilters.add(type.trim().toLowerCase(Locale.US));
+            }
+        } else if (Intent.ACTION_OPEN_DOCUMENT_TREE.equals(action)) {
+            mode = MODE_PICK_TREE;
+        } else if (Intent.ACTION_CREATE_DOCUMENT.equals(action)) {
+            mode = MODE_CREATE_FILE;
+            String title = intent.getStringExtra(Intent.EXTRA_TITLE);
+            if (title != null && !title.trim().isEmpty()) createTitle = title.trim();
+        }
     }
 
     @Override protected void onResume() {
@@ -84,6 +120,7 @@ public final class MainActivity extends KeyActivity {
         if (rootDir != null) state.putString("root", rootDir.getAbsolutePath());
         if (currentDir != null) state.putString("dir", currentDir.getAbsolutePath());
         state.putInt("sort", sortMode);
+        state.putBoolean("showAll", showAllInPicker);
     }
 
     private void showBrowser() {
@@ -115,11 +152,30 @@ public final class MainActivity extends KeyActivity {
         currentDir = target;
         boolean isRoot = isSamePath(target, rootDir);
         boolean isSd = !isSamePath(rootDir, internalRoot);
-        binding.title.setText(isRoot ? getString(isSd ? R.string.sd_card : R.string.storage) : target.getName());
+        if (mode == MODE_PICK_FILE) {
+            binding.title.setText(isRoot ? getString(R.string.pick_file_title) : target.getName());
+        } else if (mode == MODE_PICK_TREE) {
+            binding.title.setText(isRoot ? getString(R.string.pick_folder_title) : target.getName());
+        } else if (mode == MODE_CREATE_FILE) {
+            binding.title.setText(isRoot ? getString(R.string.create_file_title) : target.getName());
+        } else {
+            binding.title.setText(isRoot ? getString(isSd ? R.string.sd_card : R.string.storage) : target.getName());
+        }
         binding.path.setText(displayPath(target));
         File[] listed = target.listFiles();
         entries.clear();
-        if (listed != null) entries.addAll(Arrays.asList(listed));
+        List<File> filtered = new ArrayList<>();
+        if (listed != null) {
+            for (File f : listed) {
+                if (mode == MODE_PICK_TREE || mode == MODE_CREATE_FILE) {
+                    if (f.isDirectory()) filtered.add(f);
+                } else if (mode == MODE_PICK_FILE) {
+                    if (f.isDirectory() || matchesMimeFilter(f)) filtered.add(f);
+                } else {
+                    filtered.add(f);
+                }
+            }
+        }
         Comparator<File> cmp;
         if (sortMode == SORT_SIZE) {
             cmp = Comparator.comparingLong(File::length).reversed();
@@ -128,17 +184,89 @@ public final class MainActivity extends KeyActivity {
         } else {
             cmp = (a, b) -> a.getName().compareToIgnoreCase(b.getName());
         }
-        entries.sort(Comparator.comparing((File f) -> !f.isDirectory()).thenComparing(cmp));
+        filtered.sort(Comparator.comparing((File f) -> !f.isDirectory()).thenComparing(cmp));
+        if (mode == MODE_PICK_TREE || mode == MODE_CREATE_FILE) {
+            entries.add(null); // Row 0 sentinel: pick current folder / save here
+        }
+        entries.addAll(filtered);
         adapter.notifyDataSetChanged();
         binding.empty.setText(R.string.empty_folder);
+        int centerLabel = entries.isEmpty() ? 0
+                : (mode == MODE_PICK_FILE ? R.string.pick_select
+                : mode == MODE_PICK_TREE ? R.string.pick_select
+                : mode == MODE_CREATE_FILE ? R.string.save_here : R.string.open);
         softKeys(cc.jaxy.oos.common.R.string.keypad_options, this::showOptions,
-                entries.isEmpty() ? 0 : R.string.open,
+                centerLabel,
                 entries.isEmpty() ? null : () -> openEntry(selectedPosition()),
                 cc.jaxy.oos.common.R.string.keypad_back, this::onBackPressed);
         if (!entries.isEmpty() && !binding.getRoot().isInTouchMode()) {
             binding.list.requestFocus();
             binding.list.setSelection(0);
         }
+    }
+
+    private boolean hasActiveMimeFilter() {
+        if (showAllInPicker || mimeFilters.isEmpty()) return false;
+        for (String m : mimeFilters) {
+            if ("*/*".equals(m) || "*".equals(m)) return false;
+        }
+        return true;
+    }
+
+    private boolean matchesMimeFilter(File file) {
+        if (!hasActiveMimeFilter()) return true;
+        String actual = LocalDocumentsProvider.mimeTypeForFile(file).toLowerCase(Locale.US);
+        for (String filter : mimeFilters) {
+            if (filter.equals(actual)) return true;
+            if (filter.endsWith("/*")) {
+                String prefix = filter.substring(0, filter.length() - 1);
+                if (actual.startsWith(prefix)) return true;
+            }
+        }
+        return false;
+    }
+
+    private void returnPickedDocument(File file) {
+        Uri uri = LocalDocumentsProvider.documentUri(this, file);
+        Intent result = new Intent()
+                .setData(uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        setResult(RESULT_OK, result);
+        finish();
+    }
+
+    private void returnPickedTree(File dir) {
+        Uri uri = LocalDocumentsProvider.treeUri(this, dir);
+        Intent result = new Intent()
+                .setData(uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        setResult(RESULT_OK, result);
+        finish();
+    }
+
+    private void promptCreateDocument() {
+        input(getText(R.string.create_file_title), getText(R.string.file_name), createTitle,
+                InputType.TYPE_CLASS_TEXT, getText(R.string.create), name -> {
+                    if (name.isEmpty() || name.contains("/") || ".".equals(name) || "..".equals(name)) {
+                        notice(R.string.failed);
+                        return;
+                    }
+                    File dest = new File(currentDir, name);
+                    try {
+                        if (!dest.exists() && !dest.createNewFile()) {
+                            notice(R.string.failed);
+                            return;
+                        }
+                        returnPickedDocument(dest);
+                    } catch (IOException e) {
+                        notice(R.string.failed);
+                    }
+                });
     }
 
     private int selectedPosition() {
@@ -148,10 +276,21 @@ public final class MainActivity extends KeyActivity {
     private void openEntry(int position) {
         if (position < 0 || position >= entries.size()) return;
         File file = entries.get(position);
+        if (file == null) {
+            if (mode == MODE_PICK_TREE) returnPickedTree(currentDir);
+            else if (mode == MODE_CREATE_FILE) promptCreateDocument();
+            return;
+        }
         if (file.isDirectory()) {
             currentDir = file;
             loadDirectory();
-        } else if (isApk(file)) {
+            return;
+        }
+        if (mode == MODE_PICK_FILE) {
+            returnPickedDocument(file);
+            return;
+        }
+        if (isApk(file)) {
             promptInstallApk(file);
         } else if (hasExtension(file, IMAGE_EXTS)) {
             showImageViewer(file);
@@ -165,32 +304,47 @@ public final class MainActivity extends KeyActivity {
     private void showOptions() {
         List<CharSequence> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
-        if (clipboardFile != null && clipboardFile.exists()) {
-            labels.add(getString(R.string.paste, clipboardFile.getName()));
-            actions.add(this::pasteClipboard);
+        if (mode == MODE_PICK_TREE) {
+            labels.add(getText(R.string.use_this_folder));
+            actions.add(() -> returnPickedTree(currentDir));
+        } else if (mode == MODE_CREATE_FILE) {
+            labels.add(getText(R.string.save_here));
+            actions.add(this::promptCreateDocument);
+        } else if (mode == MODE_PICK_FILE && !mimeFilters.isEmpty()) {
+            labels.add(getText(showAllInPicker ? R.string.filter_matching : R.string.show_all_files));
+            actions.add(() -> {
+                showAllInPicker = !showAllInPicker;
+                loadDirectory();
+            });
         }
-        if (!entries.isEmpty()) {
-            File target = entries.get(selectedPosition());
-            labels.add(getText(isApk(target) ? R.string.install_apk : R.string.open));
-            actions.add(() -> openEntry(selectedPosition()));
-            labels.add(getText(R.string.copy));
-            actions.add(() -> {
-                clipboardFile = target;
-                clipboardMove = false;
-                notice(R.string.copied_hint);
-            });
-            labels.add(getText(R.string.move));
-            actions.add(() -> {
-                clipboardFile = target;
-                clipboardMove = true;
-                notice(R.string.copied_hint);
-            });
-            labels.add(getText(R.string.rename));
-            actions.add(() -> promptRename(target));
-            labels.add(getText(R.string.delete));
-            actions.add(() -> promptDelete(target));
-            labels.add(getText(R.string.details));
-            actions.add(() -> showDetails(target));
+        if (mode == MODE_BROWSE) {
+            if (clipboardFile != null && clipboardFile.exists()) {
+                labels.add(getString(R.string.paste, clipboardFile.getName()));
+                actions.add(this::pasteClipboard);
+            }
+            if (!entries.isEmpty()) {
+                File target = entries.get(selectedPosition());
+                labels.add(getText(isApk(target) ? R.string.install_apk : R.string.open));
+                actions.add(() -> openEntry(selectedPosition()));
+                labels.add(getText(R.string.copy));
+                actions.add(() -> {
+                    clipboardFile = target;
+                    clipboardMove = false;
+                    notice(R.string.copied_hint);
+                });
+                labels.add(getText(R.string.move));
+                actions.add(() -> {
+                    clipboardFile = target;
+                    clipboardMove = true;
+                    notice(R.string.copied_hint);
+                });
+                labels.add(getText(R.string.rename));
+                actions.add(() -> promptRename(target));
+                labels.add(getText(R.string.delete));
+                actions.add(() -> promptDelete(target));
+                labels.add(getText(R.string.details));
+                actions.add(() -> showDetails(target));
+            }
         }
         labels.add(getText(R.string.new_folder));
         actions.add(this::promptNewFolder);
@@ -551,6 +705,17 @@ public final class MainActivity extends KeyActivity {
                 row = (FileRowBinding) convertView.getTag();
             }
             File file = getItem(position);
+            if (file == null) {
+                row.icon.setImageResource(R.drawable.ic_folder);
+                if (mode == MODE_PICK_TREE) {
+                    row.name.setText(R.string.use_this_folder);
+                    row.meta.setText(displayPath(currentDir));
+                } else {
+                    row.name.setText(R.string.save_here);
+                    row.meta.setText(createTitle);
+                }
+                return row.getRoot();
+            }
             row.name.setText(file.getName());
             if (file.isDirectory()) {
                 row.icon.setImageResource(R.drawable.ic_folder);

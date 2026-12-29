@@ -31,4 +31,13 @@
     <string name="pasted_ok">Done</string>
     <string name="sd_card">SD card</string>
     <string name="image_index">%1$d / %2$d · %3$s</string>
+    <string name="pick_file_title">Select file</string>
+    <string name="pick_folder_title">Select folder</string>
+    <string name="create_file_title">Save file</string>
+    <string name="pick_select">Select</string>
+    <string name="use_this_folder">✓ Use this folder</string>
+    <string name="save_here">✓ Save here</string>
+    <string name="file_name">File name</string>
+    <string name="show_all_files">Show all files</string>
+    <string name="filter_matching">Matching files only</string>
 </resources>

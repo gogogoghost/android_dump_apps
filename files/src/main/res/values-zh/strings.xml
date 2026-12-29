@@ -31,4 +31,13 @@
     <string name="pasted_ok">已完成</string>
     <string name="sd_card">SD 卡</string>
     <string name="image_index">%1$d / %2$d · %3$s</string>
+    <string name="pick_file_title">选择文件</string>
+    <string name="pick_folder_title">选择目录</string>
+    <string name="create_file_title">保存文件</string>
+    <string name="pick_select">选择</string>
+    <string name="use_this_folder">✓ 选择当前目录</string>
+    <string name="save_here">✓ 保存到此处</string>
+    <string name="file_name">文件名</string>
+    <string name="show_all_files">显示全部文件</string>
+    <string name="filter_matching">仅显示匹配类型</string>
 </resources>
