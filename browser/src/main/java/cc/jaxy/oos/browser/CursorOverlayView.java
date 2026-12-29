@@ -3,16 +3,15 @@ package cc.jaxy.oos.browser;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.util.AttributeSet;
 import android.view.View;
 
-/** Crisp OrangeOS virtual pointer overlay for D-pad browsing on non-touch feature phones. */
+/** High-contrast dark solid button cursor for D-pad browsing on light and dark webpages. */
 public final class CursorOverlayView extends View {
-    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path arrow = new Path();
+    private final Paint outerHalo = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bodyFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint accentRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint centerDot = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float cx = -1f;
     private float cy = -1f;
     private boolean pressing;
@@ -21,14 +20,20 @@ public final class CursorOverlayView extends View {
         super(context, attrs);
         setFocusable(false);
         setClickable(false);
-        fill.setStyle(Paint.Style.FILL);
-        fill.setColor(0xFFFFFFFF);
-        stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeJoin(Paint.Join.ROUND);
-        stroke.setStrokeWidth(dp(1.8f));
-        stroke.setColor(0xFFFF7A00);
-        shadow.setStyle(Paint.Style.FILL);
-        shadow.setColor(0x55FF7A00);
+
+        outerHalo.setStyle(Paint.Style.STROKE);
+        outerHalo.setStrokeWidth(dp(2.0f));
+        outerHalo.setColor(0xEEFFFFFF);
+
+        bodyFill.setStyle(Paint.Style.FILL);
+        bodyFill.setColor(0xEB11151E);
+
+        accentRing.setStyle(Paint.Style.STROKE);
+        accentRing.setStrokeWidth(dp(1.5f));
+        accentRing.setColor(0xFFFF7A00);
+
+        centerDot.setStyle(Paint.Style.FILL);
+        centerDot.setColor(0xFFFF7A00);
     }
 
     public float cursorX() { return cx < 0 ? getWidth() * 0.5f : cx; }
@@ -53,7 +58,7 @@ public final class CursorOverlayView extends View {
         }
         float nx = cx + dx;
         float ny = cy + dy;
-        float pad = dp(8f);
+        float pad = dp(9f);
         float overX = 0f;
         float overY = 0f;
         if (nx < pad) { overX = nx - pad; nx = pad; }
@@ -81,29 +86,23 @@ public final class CursorOverlayView extends View {
             cx = w * 0.5f;
             cy = h * 0.4f;
         } else {
-            cx = Math.max(dp(8f), Math.min(w - dp(8f), cx));
-            cy = Math.max(dp(8f), Math.min(h - dp(8f), cy));
+            cx = Math.max(dp(9f), Math.min(w - dp(9f), cx));
+            cy = Math.max(dp(9f), Math.min(h - dp(9f), cy));
         }
     }
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (cx < 0 || cy < 0) return;
-        float s = dp(1f);
-        if (pressing) {
-            canvas.drawCircle(cx, cy, 10f * s, shadow);
-        }
-        arrow.reset();
-        arrow.moveTo(cx, cy);
-        arrow.lineTo(cx, cy + 16f * s);
-        arrow.lineTo(cx + 4.5f * s, cy + 12.2f * s);
-        arrow.lineTo(cx + 8.0f * s, cy + 18.5f * s);
-        arrow.lineTo(cx + 10.6f * s, cy + 17.0f * s);
-        arrow.lineTo(cx + 7.2f * s, cy + 10.8f * s);
-        arrow.lineTo(cx + 12.5f * s, cy + 10.8f * s);
-        arrow.close();
-        canvas.drawPath(arrow, fill);
-        canvas.drawPath(arrow, stroke);
+        float r = dp(pressing ? 7.0f : 8.5f);
+        bodyFill.setColor(pressing ? 0xE6FF7A00 : 0xEB11151E);
+        centerDot.setColor(pressing ? 0xFF11151E : 0xFFFF7A00);
+
+        // Dark solid button + white outer halo (visible on dark backgrounds) + orange rim & pinpoint dot
+        canvas.drawCircle(cx, cy, r + dp(1.1f), outerHalo);
+        canvas.drawCircle(cx, cy, r, bodyFill);
+        canvas.drawCircle(cx, cy, r - dp(0.6f), accentRing);
+        canvas.drawCircle(cx, cy, dp(2.0f), centerDot);
     }
 
     private float dp(float v) {
