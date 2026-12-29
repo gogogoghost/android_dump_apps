@@ -7,10 +7,13 @@
         android:background="@android:color/transparent">
         <LinearLayout android:id="@+id/notifications" android:layout_width="wrap_content" android:layout_height="match_parent"
             android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
-            <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/status_bell"
-                android:tint="@color/keypad_accent" android:importantForAccessibility="no" />
+            <ImageView android:layout_width="13dp" android:layout_height="13dp"
+                android:layout_gravity="center_vertical" android:scaleType="fitCenter"
+                android:src="@drawable/status_bell" android:tint="@color/keypad_accent"
+                android:importantForAccessibility="no" />
             <TextView android:id="@+id/notification_count" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="3dp" android:textColor="@color/keypad_primary" android:textSize="12.5sp"
+                android:layout_gravity="center_vertical" android:layout_marginStart="3dp"
+                android:textColor="@color/keypad_primary" android:textSize="12.5sp"
                 android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
                 android:importantForAccessibility="no" />
         </LinearLayout>
