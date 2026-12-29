@@ -115,7 +115,7 @@ public final class ShortcutsActivity extends MenuActivity {
             if (suiteIcon != 0) {
                 rows.add(new Item(suiteIcon, label, summary, () -> pickTarget(slot, target)));
             } else {
-                rows.add(new Item(app.loadIcon(pm), label, summary, () -> pickTarget(slot, target)));
+                rows.add(new Item(AppIcons.renderAppIcon(this, app, 24, 5f), label, summary, () -> pickTarget(slot, target)));
             }
         }
 

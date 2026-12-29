@@ -60,6 +60,7 @@ public final class MainActivity extends KeyActivity {
     private CameraManager.TorchCallback torchCallback;
     private Bitmap wallpaperBitmap;
     private int loadedWallpaperVersion = -1;
+    private final Map<String, android.graphics.drawable.Drawable> appIconCache = new HashMap<>();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -318,6 +319,7 @@ public final class MainActivity extends KeyActivity {
 
     private void refreshGrid() {
         if (grid == null) return;
+        appIconCache.clear();
         gridApps = installedApps();
         selection = Math.max(0, Math.min(selection, Math.max(0, gridApps.size() - 1)));
         grid.title.setText(R.string.menu);
@@ -606,13 +608,26 @@ public final class MainActivity extends KeyActivity {
             ResolveInfo app = getItem(position);
             int index = defaultPriority(app);
             if (index < ICONS.length) {
+                int pad = Math.round(7 * getResources().getDisplayMetrics().density);
+                tile.icon.setPadding(pad, pad, pad, pad);
+                tile.icon.setBackgroundResource(R.drawable.app_icon_bg);
+                tile.icon.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENTS[index]));
+                tile.icon.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
                 tile.icon.setImageResource(ICONS[index]);
                 tile.icon.setColorFilter(0xFFFFFFFF);
-                tile.icon.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENTS[index]));
             } else {
-                tile.icon.setImageDrawable(app.loadIcon(getPackageManager()));
+                tile.icon.setPadding(0, 0, 0, 0);
+                tile.icon.setBackground(null);
+                tile.icon.setBackgroundTintList(null);
+                tile.icon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                 tile.icon.clearColorFilter();
-                tile.icon.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF2A2E35));
+                String pkg = app.activityInfo.packageName;
+                android.graphics.drawable.Drawable icon = appIconCache.get(pkg);
+                if (icon == null) {
+                    icon = AppIcons.renderAppIcon(MainActivity.this, app, 36, 8f);
+                    if (icon != null) appIconCache.put(pkg, icon);
+                }
+                tile.icon.setImageDrawable(icon);
             }
             if (position == movingIndex) {
                 tile.getRoot().setBackgroundResource(R.drawable.launcher_tile_moving);
