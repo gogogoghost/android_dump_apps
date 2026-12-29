@@ -1,0 +1,22 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/keypad_background" android:orientation="vertical">
+    <TextView android:id="@+id/heading" style="@style/KeypadCompactTitle"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:paddingHorizontal="6dp" android:paddingVertical="4dp" android:clipToPadding="false"
+            android:divider="@android:color/transparent" android:dividerHeight="2dp"
+            android:scrollbars="none" android:overScrollMode="never"
+            android:listSelector="@drawable/keypad_soft_focus" android:defaultFocusHighlightEnabled="false" />
+        <LinearLayout android:id="@+id/empty_state" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:orientation="vertical" android:gravity="center" android:padding="16dp">
+            <ImageView android:id="@+id/empty_icon" android:layout_width="32dp" android:layout_height="32dp"
+                android:importantForAccessibility="no" android:visibility="gone" />
+            <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:gravity="center"
+                android:textColor="@color/keypad_secondary" android:textSize="14sp" />
+        </LinearLayout>
+    </FrameLayout>
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

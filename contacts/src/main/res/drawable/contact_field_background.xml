@@ -1,0 +1,8 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape><corners android:radius="8dp" /><solid android:color="#24382D" />
+            <stroke android:color="@color/keypad_accent" android:width="2dp" /></shape>
+    </item>
+    <item><shape><corners android:radius="8dp" /><solid android:color="@color/keypad_surface" />
+        <stroke android:color="@color/keypad_border" android:width="1dp" /></shape></item>
+</selector>

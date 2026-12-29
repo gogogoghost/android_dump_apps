@@ -1,0 +1,29 @@
+<org.argon.keypad.systemui.StatusWindow xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="#101820"
+    android:orientation="vertical">
+    <LinearLayout android:id="@+id/strip" android:layout_width="match_parent" android:layout_height="24dp"
+        android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="7dp"
+        android:background="@drawable/status_strip">
+        <org.argon.keypad.systemui.StatusGlyph android:id="@+id/wifi" android:layout_width="19dp"
+            android:layout_height="18dp" android:layout_marginEnd="8dp" android:visibility="gone" />
+        <LinearLayout android:id="@+id/notifications" android:layout_width="wrap_content" android:layout_height="match_parent"
+            android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+            <ImageView android:layout_width="15dp" android:layout_height="15dp" android:src="@drawable/status_bell"
+                android:importantForAccessibility="no" />
+            <TextView android:id="@+id/notification_count" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="2dp" android:textColor="#BFF2D1" android:textSize="13sp"
+                android:includeFontPadding="false" android:importantForAccessibility="no" />
+        </LinearLayout>
+        <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+        <org.argon.keypad.systemui.StatusGlyph android:id="@+id/battery_icon" android:layout_width="21dp"
+            android:layout_height="16dp" android:visibility="gone" />
+        <TextView android:id="@+id/battery_percent" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="3dp" android:textColor="#F2FBF5" android:textSize="13sp"
+            android:includeFontPadding="false" android:importantForAccessibility="no" />
+        <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="9dp" android:textColor="#F2FBF5" android:textSize="15sp"
+            android:includeFontPadding="false" android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+    <FrameLayout android:id="@+id/body" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:visibility="gone" />
+</org.argon.keypad.systemui.StatusWindow>

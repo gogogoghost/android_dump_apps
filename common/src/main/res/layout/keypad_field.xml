@@ -1,0 +1,4 @@
+<org.argon.keypad.common.KeypadEditText xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="40dp"
+    android:textSize="20sp" android:background="@drawable/keypad_entry" android:padding="8dp"
+    android:textColor="@color/keypad_primary" android:defaultFocusHighlightEnabled="false" />

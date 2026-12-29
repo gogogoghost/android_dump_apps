@@ -1,0 +1,16 @@
+<resources>
+    <style name="KeypadTab" parent="KeypadButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_margin">2dp</item>
+        <item name="android:focusable">false</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">0dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/keypad_primary</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:background">@drawable/keypad_soft_focus</item>
+    </style>
+</resources>

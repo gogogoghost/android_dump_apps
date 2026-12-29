@@ -1,0 +1,20 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/keypad_background">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:padding="12dp">
+        <TextView android:id="@+id/initial" android:layout_width="40dp" android:layout_height="40dp"
+            android:gravity="center" android:background="@drawable/contact_initial" android:textColor="@color/keypad_accent"
+            android:textSize="20sp" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/name" style="@style/ContactTitle" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" />
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ListView android:id="@+id/numbers" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:divider="@null" android:paddingHorizontal="4dp" android:listSelector="@drawable/keypad_soft_focus"
+            android:defaultFocusHighlightEnabled="false" />
+        <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:gravity="center" android:padding="16dp" android:textColor="@color/keypad_secondary" />
+    </FrameLayout>
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

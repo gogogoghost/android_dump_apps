@@ -1,0 +1,39 @@
+<resources>
+    <string name="app_name">Contacts</string>
+    <string name="empty">No contacts yet</string>
+    <string name="loading">Loading contacts…</string>
+    <string name="unavailable">Could not load contacts</string>
+    <string name="retry">Retry</string>
+    <string name="search">Search contacts</string>
+    <string name="search_hint">Search with number keys</string>
+    <string name="search_value">%1$s</string>
+    <string name="no_matches">No matching contacts</string>
+    <string name="unnamed">Unnamed contact</string>
+    <string name="no_number">No phone number</string>
+    <string name="view">View</string>
+    <string name="select">Actions</string>
+    <string name="clear">Clear</string>
+    <string name="done">Done</string>
+    <string name="add">Add</string>
+    <string name="call">Dial number</string>
+    <string name="message">Send message</string>
+    <string name="edit">Edit contact</string>
+    <string name="delete">Delete contact</string>
+    <string name="confirm">Delete %1$s and all their numbers?</string>
+    <string name="create">New contact</string>
+    <string name="name">Name</string>
+    <string name="number_index">Phone %1$d</string>
+    <string name="add_number">Add number</string>
+    <string name="editor_hint">Clear a number to remove it.</string>
+    <string name="required">Enter a name or phone number</string>
+    <string name="managed">This contact is linked or managed by another account</string>
+    <string name="changed">This contact changed while editing</string>
+    <string name="change_failed">Could not save changes. Reopen the contact and try again.</string>
+    <string name="discard_prompt">Discard your changes?</string>
+    <string name="discard">Discard</string>
+    <string name="keep_editing">Keep editing</string>
+    <plurals name="number_count">
+        <item quantity="one">%d number</item>
+        <item quantity="other">%d numbers</item>
+    </plurals>
+</resources>

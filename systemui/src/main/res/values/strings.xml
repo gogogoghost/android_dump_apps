@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">Keypad System UI</string>
+    <string name="events">Events</string>
+    <string name="no_events">No new events</string>
+    <string name="battery">%1$d%%</string>
+    <string name="clear">Clear</string>
+    <string name="unlock">Unlock</string>
+    <string name="keypad_locked">Keypad locked</string>
+    <string name="press_star">Press * to unlock</string>
+    <string name="enter_pin">Enter PIN</string>
+    <string name="enter_password">Enter password</string>
+    <string name="enter_pattern">Enter pattern with keys 1–9</string>
+    <string name="wrong_credential">Try again</string>
+    <string name="locked_out">Try again in %1$d s</string>
+    <string name="power_menu">Power</string>
+    <string name="power_off">Power off</string>
+    <string name="restart">Restart</string>
+    <string name="restart_recovery">Restart to recovery</string>
+    <string name="wifi_signal">Wi-Fi signal %1$d of 4</string>
+    <string name="battery_status">Battery %1$d%%</string>
+    <string name="charging">Charging, %1$d%%</string>
+    <string name="event_count">%1$d</string>
+    <string name="event_overflow">99+</string>
+    <plurals name="notification_status">
+        <item quantity="one">%d notification</item>
+        <item quantity="other">%d notifications</item>
+    </plurals>
+</resources>

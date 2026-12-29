@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">信息</string>
+    <string name="new_message">新建信息</string>
+    <string name="empty">暂无信息</string>
+    <string name="no_service">短信服务不可用</string>
+    <string name="reply">回复</string>
+    <string name="recipient">收件人号码</string>
+    <string name="message">信息内容</string>
+    <string name="send">发送</string>
+    <string name="required">请输入收件号码和正文</string>
+    <string name="confirm_send">发送给 %1$s？</string>
+    <string name="send_failed">发送失败</string>
+    <string name="draft">草稿</string>
+    <string name="resume_draft">继续编辑草稿</string>
+    <string name="discard_draft">放弃草稿？</string>
+    <string name="discard">放弃</string>
+    <string name="unknown_sender">未知发件人</string>
+    <string name="characters">%1$d 个字符</string>
+    <string name="next_field">下一项</string>
+    <string name="confirm_title">发送信息？</string>
+    <string name="send_to">发送给 %1$s</string>
+</resources>

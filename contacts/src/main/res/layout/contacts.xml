@@ -1,0 +1,29 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/keypad_background">
+    <TextView style="@style/KeypadCompactTitle" android:text="@string/app_name"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
+    <Button android:id="@+id/search_button" style="@style/KeypadButton"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="start|center_vertical" android:focusable="false"
+        android:paddingStart="12dp" android:layout_marginHorizontal="8dp" android:layout_marginTop="6dp"
+        android:layout_marginBottom="4dp" android:minHeight="34dp"
+        android:drawableStart="@drawable/contact_search_icon" android:drawablePadding="8dp"
+        android:background="@drawable/keypad_pill"
+        android:textSize="13sp" android:textColor="@color/keypad_secondary" android:text="@string/search_hint" />
+    <org.argon.keypad.common.KeypadEditText android:id="@+id/search" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:hint="@string/search" android:singleLine="true"
+        android:layout_marginHorizontal="8dp" android:layout_marginTop="6dp" android:minHeight="34dp"
+        android:paddingHorizontal="10dp" android:background="@drawable/keypad_entry"
+        android:imeOptions="actionDone" android:maxLength="64" android:visibility="gone" android:textSize="14sp" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:divider="@android:color/transparent" android:dividerHeight="2dp"
+            android:paddingHorizontal="6dp" android:scrollbars="none"
+            android:listSelector="@drawable/keypad_soft_focus" android:defaultFocusHighlightEnabled="false" />
+        <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:gravity="center" android:padding="16dp"
+            android:textColor="@color/keypad_secondary" android:textSize="14sp" />
+    </FrameLayout>
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

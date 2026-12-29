@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">键盘系统界面</string>
+    <string name="events">事件</string>
+    <string name="no_events">没有新事件</string>
+    <string name="battery">%1$d%%</string>
+    <string name="clear">清除</string>
+    <string name="unlock">解锁</string>
+    <string name="keypad_locked">键盘已锁定</string>
+    <string name="press_star">按 * 解锁</string>
+    <string name="enter_pin">输入 PIN</string>
+    <string name="enter_password">输入密码</string>
+    <string name="enter_pattern">用 1–9 键输入图案</string>
+    <string name="wrong_credential">请重试</string>
+    <string name="locked_out">请在 %1$d 秒后重试</string>
+    <string name="power_menu">电源</string>
+    <string name="power_off">关机</string>
+    <string name="restart">重启</string>
+    <string name="restart_recovery">重启到 Recovery</string>
+    <string name="wifi_signal">Wi-Fi 信号 %1$d / 4</string>
+    <string name="battery_status">电量 %1$d%%</string>
+    <string name="charging">充电中，电量 %1$d%%</string>
+    <string name="event_count">%1$d</string>
+    <string name="event_overflow">99+</string>
+    <plurals name="notification_status">
+        <item quantity="one">%d 条通知</item>
+        <item quantity="other">%d 条通知</item>
+    </plurals>
+</resources>

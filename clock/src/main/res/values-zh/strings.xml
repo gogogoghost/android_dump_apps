@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">时钟</string>
+    <string name="alarm">闹钟</string>
+    <string name="off">关闭</string>
+    <string name="set_alarm">设置闹钟</string>
+    <string name="disable">停用闹钟</string>
+    <string name="timer">倒计时</string>
+    <string name="minutes">%1$d 分钟</string>
+    <string name="alarm_time">闹钟时间（时分，如 0730）</string>
+    <string name="stopwatch">秒表</string>
+    <string name="set">设置</string>
+    <string name="start">开始</string>
+    <string name="stop">停止</string>
+    <string name="pause">暂停</string>
+    <string name="reset">重置</string>
+    <string name="running">进行中</string>
+    <string name="paused">已暂停</string>
+    <string name="presets">预设</string>
+    <string name="invalid_time">请输入有效的四位时间（时分）</string>
+</resources>

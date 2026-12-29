@@ -1,0 +1,16 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp"
+    android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="10dp" android:paddingEnd="5dp">
+    <ImageView android:layout_width="21dp" android:layout_height="21dp" android:importantForAccessibility="no"
+        android:src="@drawable/contact_phone_icon" />
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginStart="10dp" android:orientation="vertical">
+        <TextView android:id="@+id/number" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="21sp" android:textColor="@color/keypad_primary" />
+        <TextView android:id="@+id/type" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="16sp" android:textColor="@color/keypad_secondary" />
+    </LinearLayout>
+    <ImageButton android:id="@+id/message" android:layout_width="44dp" android:layout_height="44dp"
+        android:src="@drawable/contact_message_icon" android:contentDescription="@string/message"
+        android:background="@drawable/keypad_soft_focus" android:focusable="false" />
+</LinearLayout>

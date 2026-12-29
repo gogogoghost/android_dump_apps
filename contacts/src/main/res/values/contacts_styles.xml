@@ -1,0 +1,21 @@
+<resources>
+    <style name="ContactTheme" parent="KeypadTheme">
+        <item name="android:windowBackground">@color/keypad_background</item>
+        <item name="android:statusBarColor">@color/keypad_background</item>
+        <item name="android:navigationBarColor">@color/keypad_background</item>
+        <item name="android:colorAccent">@color/keypad_accent</item>
+        <item name="android:colorBackground">@color/keypad_background</item>
+        <item name="android:colorBackgroundFloating">@color/keypad_surface</item>
+        <item name="android:textColorPrimary">@color/keypad_primary</item>
+        <item name="android:textColorSecondary">@color/keypad_secondary</item>
+    </style>
+    <style name="ContactTitle">
+        <item name="android:textColor">@color/keypad_primary</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+</resources>

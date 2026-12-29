@@ -1,0 +1,19 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@color/keypad_background">
+    <TextView style="@style/KeypadCompactTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/events" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:divider="@null" android:paddingHorizontal="4dp"
+            android:listSelector="@drawable/keypad_soft_focus" android:defaultFocusHighlightEnabled="false" />
+        <LinearLayout android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:orientation="vertical" android:gravity="center">
+            <ImageView android:layout_width="33dp" android:layout_height="33dp" android:src="@drawable/keypad_ic_bell"
+                android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="7dp"
+                android:text="@string/no_events" android:textColor="@color/keypad_secondary" android:textSize="17sp" />
+        </LinearLayout>
+    </FrameLayout>
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

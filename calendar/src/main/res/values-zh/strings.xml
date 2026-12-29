@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">日历</string>
+    <string name="previous">上个月</string>
+    <string name="next">下个月</string>
+    <string name="today">今天</string>
+    <string name="agenda">日程</string>
+    <string name="create">新建日程</string>
+    <string name="empty">当天没有日程</string>
+    <string name="delete">删除日程</string>
+    <string name="confirm_delete">删除这条日程？</string>
+    <string name="event_title">日程标题</string>
+    <string name="event_time">开始时间（时分，如 0930）</string>
+    <string name="all_day">全天</string>
+    <string name="untitled">未命名日程</string>
+</resources>

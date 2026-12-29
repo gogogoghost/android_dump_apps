@@ -1,0 +1,32 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/keypad_background" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="38dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/keypad_header_bar" android:paddingHorizontal="4dp">
+        <ImageButton android:id="@+id/previous" android:layout_width="36dp" android:layout_height="match_parent"
+            android:src="@drawable/keypad_ic_previous" android:tint="@color/keypad_accent"
+            android:background="@drawable/keypad_soft_focus"
+            android:contentDescription="@string/previous" android:focusable="false" />
+        <TextView android:id="@+id/heading" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="match_parent" android:gravity="center"
+            android:textColor="@color/keypad_primary" android:textSize="16sp"
+            android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+        <ImageButton android:id="@+id/next" android:layout_width="36dp" android:layout_height="match_parent"
+            android:src="@drawable/keypad_ic_next" android:tint="@color/keypad_accent"
+            android:background="@drawable/keypad_soft_focus"
+            android:contentDescription="@string/next" android:focusable="false" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/weekdays" android:layout_width="match_parent" android:layout_height="24dp"
+        android:orientation="horizontal" android:paddingHorizontal="5dp" android:layout_marginTop="2dp" />
+    <GridView android:id="@+id/grid" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:numColumns="7" android:stretchMode="columnWidth"
+        android:paddingHorizontal="5dp" android:scrollbars="none"
+        android:listSelector="@drawable/cal_day_selector" android:defaultFocusHighlightEnabled="false" />
+    <TextView android:id="@+id/selected_date" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginHorizontal="8dp" android:layout_marginBottom="6dp"
+        android:paddingVertical="4dp" android:gravity="center"
+        android:background="@drawable/keypad_pill"
+        android:textColor="@color/keypad_secondary" android:textSize="12sp" android:maxLines="1" />
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

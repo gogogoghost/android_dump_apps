@@ -1,0 +1,23 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/keypad_background">
+    <TextView style="@style/KeypadCompactTitle" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:text="@string/app_name" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="68dp" android:orientation="vertical"
+        android:layout_marginHorizontal="8dp" android:layout_marginTop="6dp" android:layout_marginBottom="4dp"
+        android:paddingHorizontal="12dp" android:paddingVertical="6dp"
+        android:background="@drawable/keypad_card">
+        <TextView android:id="@+id/expression" android:layout_width="match_parent" android:layout_height="20dp"
+            android:gravity="end|bottom" android:textSize="13sp" android:textColor="@color/keypad_secondary"
+            android:maxLines="1" android:ellipsize="start" />
+        <TextView android:id="@+id/result" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:gravity="end|center_vertical" android:maxLines="1" android:ellipsize="start"
+            android:textColor="@color/keypad_primary" android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="18sp" android:autoSizeMaxTextSize="30sp"
+            android:autoSizeStepGranularity="1sp" android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+    <GridLayout android:id="@+id/keys" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:columnCount="4" android:rowCount="4"
+        android:alignmentMode="alignMargins" android:paddingHorizontal="6dp" android:paddingBottom="6dp" />
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

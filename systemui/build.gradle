@@ -1,0 +1,17 @@
+plugins { id 'com.android.application' }
+
+android {
+    defaultConfig {
+        applicationId = 'com.android.systemui'
+        targetSdk = 27
+        versionCode = 270001
+    }
+}
+
+def platformFramework = providers.gradleProperty('argonFrameworkJar').orElse(
+        rootProject.layout.projectDirectory.file('../out/argon-los15.1/build/target/common/obj/JAVA_LIBRARIES/framework_intermediates/classes.jar').asFile.absolutePath)
+
+dependencies {
+    implementation project(':common')
+    compileOnly files(platformFramework)
+}

@@ -1,0 +1,13 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/keypad_background" android:orientation="vertical">
+    <TextView style="@style/KeypadCompactTitle" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:text="@string/menu" />
+    <GridView android:id="@+id/grid" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:numColumns="3" android:stretchMode="columnWidth"
+        android:paddingHorizontal="6dp" android:paddingVertical="6dp" android:clipToPadding="false"
+        android:verticalSpacing="4dp" android:horizontalSpacing="4dp" android:scrollbars="none"
+        android:gravity="center" android:listSelector="@drawable/keypad_soft_focus"
+        android:defaultFocusHighlightEnabled="false" />
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

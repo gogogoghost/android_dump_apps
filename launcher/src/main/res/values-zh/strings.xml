@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">待机</string>
+    <string name="menu">菜单</string>
+    <string name="open">打开</string>
+    <string name="options">选项</string>
+    <string name="events">事件</string>
+    <string name="contacts">通讯录</string>
+    <string name="phone">电话</string>
+    <string name="settings">设置</string>
+    <string name="lock">锁定键盘</string>
+    <string name="app_info">应用信息</string>
+    <string name="shortcut_bar">↑ 事件  ← 短信  → 时钟  ↓ 通讯录</string>
+</resources>

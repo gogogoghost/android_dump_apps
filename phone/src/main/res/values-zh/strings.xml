@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">电话</string>
+    <string name="number">电话号码</string>
+    <string name="call">呼叫</string>
+    <string name="contacts">通讯录</string>
+    <string name="no_service">此设备的通话功能不可用</string>
+    <string name="default_phone">设为默认电话</string>
+    <string name="incoming">来电</string>
+    <string name="in_call">通话</string>
+    <string name="answer">接听</string>
+    <string name="end">挂断</string>
+    <string name="erase">删除</string>
+    <string name="unknown_number">未知号码</string>
+</resources>

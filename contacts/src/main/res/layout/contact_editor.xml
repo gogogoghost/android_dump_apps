@@ -1,0 +1,21 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/keypad_background">
+    <TextView android:id="@+id/title" style="@style/KeypadCompactTitle"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:fillViewport="true">
+        <LinearLayout android:id="@+id/fields" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="10dp">
+            <include android:id="@+id/name" layout="@layout/contact_field" />
+            <LinearLayout android:id="@+id/numbers" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" />
+            <Button android:id="@+id/add" style="@style/KeypadButton"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/add_number"
+                android:gravity="start|center_vertical" android:drawableStart="@drawable/contact_add_icon" android:drawablePadding="8dp" android:background="@drawable/keypad_soft_focus" android:textColor="@color/keypad_accent" />
+            <TextView android:id="@+id/hint" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/keypad_secondary" android:textSize="16sp" android:padding="5dp" />
+        </LinearLayout>
+    </ScrollView>
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

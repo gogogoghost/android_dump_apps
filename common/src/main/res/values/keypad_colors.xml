@@ -1,0 +1,15 @@
+<resources>
+    <color name="keypad_background">#0E1117</color>
+    <color name="keypad_header">#141923</color>
+    <color name="keypad_surface">#1A2130</color>
+    <color name="keypad_surface_alt">#222B3D</color>
+    <color name="keypad_border">#2A3548</color>
+    <color name="keypad_primary">#F8FAFC</color>
+    <color name="keypad_secondary">#94A3B8</color>
+    <color name="keypad_muted">#64748B</color>
+    <color name="keypad_accent">#2DD4BF</color>
+    <color name="keypad_accent_soft">#16363D</color>
+    <color name="keypad_accent_text">#0B1215</color>
+    <color name="keypad_call">#22C55E</color>
+    <color name="keypad_danger">#F87171</color>
+</resources>

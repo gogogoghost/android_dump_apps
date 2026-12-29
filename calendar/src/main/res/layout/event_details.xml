@@ -1,0 +1,20 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@color/keypad_background">
+    <TextView android:id="@+id/date" style="@style/KeypadCompactTitle" android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+    <ScrollView android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:focusable="true" android:paddingHorizontal="8dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+            android:padding="12dp" android:background="@drawable/keypad_surface">
+            <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/keypad_ic_calendar"
+                android:importantForAccessibility="no" />
+            <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:textSize="24sp" android:textColor="@color/keypad_primary"
+                android:accessibilityHeading="true" />
+            <TextView android:id="@+id/time" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="5dp" android:textSize="17sp" android:textColor="@color/keypad_secondary" />
+        </LinearLayout>
+    </ScrollView>
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="31dp" android:orientation="vertical" android:gravity="center">
+    <TextView android:id="@+id/day" android:layout_width="24dp" android:layout_height="22dp"
+        android:gravity="center" android:textSize="14sp" android:includeFontPadding="false" />
+    <View android:id="@+id/has_event" android:layout_width="4dp" android:layout_height="4dp"
+        android:layout_marginTop="1dp" android:background="@drawable/event_dot" android:visibility="invisible" />
+</LinearLayout>

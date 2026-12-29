@@ -1,0 +1,33 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@drawable/keypad_hero_bg" android:focusableInTouchMode="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:orientation="vertical" android:paddingHorizontal="18dp" android:gravity="center">
+        <FrameLayout android:layout_width="48dp" android:layout_height="48dp"
+            android:background="@drawable/lock_badge">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_gravity="center"
+                android:src="@drawable/keypad_ic_lock" android:tint="@color/keypad_accent"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+        <TextClock android:layout_width="match_parent" android:layout_height="52dp"
+            android:layout_marginTop="10dp" android:gravity="center"
+            android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="30sp"
+            android:autoSizeMaxTextSize="46sp" android:autoSizeStepGranularity="1sp"
+            android:fontFamily="sans-serif-medium" android:textColor="@color/keypad_primary" />
+        <TextClock android:id="@+id/date" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:paddingHorizontal="10dp" android:paddingVertical="2dp"
+            android:background="@drawable/keypad_pill"
+            android:gravity="center" android:textColor="@color/keypad_secondary" android:textSize="12sp" />
+        <TextView android:id="@+id/prompt" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:paddingHorizontal="12dp" android:paddingVertical="8dp"
+            android:background="@drawable/keypad_card" android:gravity="center"
+            android:fontFamily="sans-serif-medium" android:textColor="@color/keypad_primary" android:textSize="14sp" />
+        <org.argon.keypad.common.KeypadEditText android:id="@+id/credential" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="38dp" android:gravity="center"
+            android:layout_marginTop="8dp" android:inputType="numberPassword" android:singleLine="true"
+            android:background="@drawable/keypad_entry" android:importantForAutofill="no" android:visibility="gone" />
+        <FrameLayout android:id="@+id/pattern" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:visibility="gone" />
+    </LinearLayout>
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">通讯录</string>
+    <string name="empty">暂无联系人</string>
+    <string name="loading">正在读取联系人…</string>
+    <string name="unavailable">无法读取联系人</string>
+    <string name="retry">重试</string>
+    <string name="search">查找联系人</string>
+    <string name="search_hint">按数字键查找</string>
+    <string name="search_value">%1$s</string>
+    <string name="no_matches">没有找到匹配的联系人</string>
+    <string name="unnamed">未命名联系人</string>
+    <string name="no_number">无电话号码</string>
+    <string name="view">查看</string>
+    <string name="select">操作</string>
+    <string name="clear">清除</string>
+    <string name="done">完成</string>
+    <string name="add">添加</string>
+    <string name="call">拨号</string>
+    <string name="message">发信息</string>
+    <string name="edit">编辑联系人</string>
+    <string name="delete">删除联系人</string>
+    <string name="confirm">删除 %1$s 和此联系人的全部号码？</string>
+    <string name="create">新建联系人</string>
+    <string name="name">姓名</string>
+    <string name="number_index">号码 %1$d</string>
+    <string name="add_number">添加号码</string>
+    <string name="editor_hint">清空某个号码即可移除。</string>
+    <string name="required">请输入姓名或电话号码</string>
+    <string name="managed">此联系人已关联多个来源，或由其他账户管理</string>
+    <string name="changed">此联系人在编辑时已发生变化</string>
+    <string name="change_failed">无法保存更改。请重新打开联系人后再试。</string>
+    <string name="discard_prompt">放弃本次修改？</string>
+    <string name="discard">放弃</string>
+    <string name="keep_editing">继续编辑</string>
+    <plurals name="number_count"><item quantity="other">%d 个号码</item></plurals>
+</resources>

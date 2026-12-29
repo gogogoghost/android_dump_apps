@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Messages</string>
+    <string name="new_message">New message</string>
+    <string name="empty">No messages</string>
+    <string name="no_service">SMS service unavailable</string>
+    <string name="reply">Reply</string>
+    <string name="recipient">Recipient number</string>
+    <string name="message">Message</string>
+    <string name="send">Send</string>
+    <string name="required">Enter a recipient and a message</string>
+    <string name="confirm_send">Send to %1$s?</string>
+    <string name="send_failed">SMS could not be sent</string>
+    <string name="draft">Draft</string>
+    <string name="resume_draft">Continue draft</string>
+    <string name="discard_draft">Discard draft?</string>
+    <string name="discard">Discard</string>
+    <string name="unknown_sender">Unknown sender</string>
+    <string name="characters">%1$d characters</string>
+    <string name="next_field">Next</string>
+    <string name="confirm_title">Send message?</string>
+    <string name="send_to">Send to %1$s</string>
+</resources>

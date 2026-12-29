@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application' version '9.4.1' apply false
+    id 'com.android.library' version '9.4.1' apply false
+}
+
+subprojects {
+    configurations.configureEach {
+        if (name == 'debugRuntimeClasspath' || name == 'releaseRuntimeClasspath') exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib'
+    }
+    def configureAndroid = {
+        android {
+            namespace = 'org.argon.keypad.' + project.name
+            compileSdk = 36
+            defaultConfig {
+                minSdk = 26
+                targetSdk = 28
+                if (project.name != 'common') {
+                    applicationId = namespace
+                    versionCode = 1
+                    versionName = '0.1.0'
+                }
+            }
+            compileOptions {
+                sourceCompatibility = JavaVersion.VERSION_17
+                targetCompatibility = JavaVersion.VERSION_17
+            }
+            buildFeatures.viewBinding = true
+            lint.disable.add('ExpiredTargetSdkVersion')
+        }
+    }
+    pluginManager.withPlugin('com.android.library', configureAndroid)
+    pluginManager.withPlugin('com.android.application', configureAndroid)
+}

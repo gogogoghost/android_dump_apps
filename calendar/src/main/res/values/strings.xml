@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Calendar</string>
+    <string name="previous">Previous month</string>
+    <string name="next">Next month</string>
+    <string name="today">Today</string>
+    <string name="agenda">Agenda</string>
+    <string name="create">New event</string>
+    <string name="empty">No events on this day</string>
+    <string name="delete">Delete event</string>
+    <string name="confirm_delete">Delete this event?</string>
+    <string name="event_title">Event title</string>
+    <string name="event_time">Start time (HHMM)</string>
+    <string name="all_day">All day</string>
+    <string name="untitled">Untitled event</string>
+</resources>
