@@ -526,6 +526,16 @@ public final class MainActivity extends KeyActivity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_ENDCALL) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                if (movingIndex >= 0) cancelMove();
+                else if (grid != null) {
+                    selection = selectedPosition();
+                    showStandby();
+                }
+            }
+            return true;
+        }
         if (grid != null && movingIndex >= 0) {
             int code = event.getKeyCode();
             if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
