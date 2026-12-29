@@ -5,6 +5,7 @@ import android.app.Dialog;
 import android.app.IActivityManager;
 import android.app.Notification;
 import android.app.PendingIntent;
+import android.bluetooth.BluetoothAdapter;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -12,6 +13,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
 import android.net.NetworkInfo;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
@@ -34,6 +38,9 @@ import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import com.android.internal.statusbar.IStatusBarService;
 import com.android.internal.statusbar.StatusBarIcon;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -49,7 +56,8 @@ public final class Shell {
     private static final String EVENTS = "org.argon.keypad.action.EVENTS";
     private static final String LOCK = "org.argon.keypad.action.LOCK";
     private static final int TYPE_STATUS_BAR = 2000;
-    private static final int TYPE_STATUS_BAR_SUB_PANEL = 2017;
+    private static final int TYPE_STATUS_BAR_PANEL = 2014;
+    private static final File SYSFS_TORCH = new File("/sys/class/leds/flashlight/brightness");
     private static final int PRIVATE_FLAG_KEYGUARD = 0x400;
     private static final int DISABLE_EXPAND = 0x00010000;
     private static final int DISABLE2_NOTIFICATION_SHADE = 4;
@@ -76,6 +84,9 @@ public final class Shell {
     private float startY;
     private boolean swipeOpened;
     private Dialog powerMenu;
+    private Dialog quickSheet;
+    private boolean torchOn;
+    private String torchCameraId;
 
     public static Shell get(Context context) {
         if (instance == null) instance = new Shell(context.getApplicationContext());
@@ -122,6 +133,28 @@ public final class Shell {
             return false;
         });
         registerSystemCallbacks();
+        initTorch();
+    }
+
+    private void initTorch() {
+        CameraManager cm = context.getSystemService(CameraManager.class);
+        if (cm == null) return;
+        try {
+            for (String id : cm.getCameraIdList()) {
+                Boolean flash = cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                if (Boolean.TRUE.equals(flash)) {
+                    torchCameraId = id;
+                    break;
+                }
+            }
+            if (torchCameraId != null) {
+                cm.registerTorchCallback(new CameraManager.TorchCallback() {
+                    @Override public void onTorchModeChanged(String cameraId, boolean enabled) {
+                        if (torchCameraId.equals(cameraId)) torchOn = enabled;
+                    }
+                }, handler);
+            }
+        } catch (Exception ignored) { }
     }
 
     private void registerSystemCallbacks() {
@@ -205,8 +238,8 @@ public final class Shell {
         events.list.setAdapter(rows);
         events.list.setOnItemClickListener((parent, view, position, id) -> openEvent(rows.getItem(position)));
         events.actions.getRoot().setVisibility(View.VISIBLE);
-        events.actions.left.setText(R.string.clear);
-        events.actions.left.setOnClickListener(view -> listener.cancelAllNotifications());
+        events.actions.left.setText(org.argon.keypad.common.R.string.keypad_options);
+        events.actions.left.setOnClickListener(view -> showQuickControls());
         events.actions.center.setText(org.argon.keypad.common.R.string.keypad_select);
         events.actions.center.setOnClickListener(view -> {
             int position = Math.max(0, events.list.getSelectedItemPosition());
@@ -328,7 +361,7 @@ public final class Shell {
         rows.notifyDataSetChanged();
         if (events != null) {
             boolean nonempty = rows.getCount() > 0;
-            events.actions.left.setVisibility(nonempty ? View.VISIBLE : View.INVISIBLE);
+            events.actions.left.setVisibility(View.VISIBLE);
             events.actions.center.setVisibility(nonempty ? View.VISIBLE : View.INVISIBLE);
         }
         updateStatus();
@@ -346,6 +379,74 @@ public final class Shell {
         }
     }
 
+    private boolean torchAvailable() {
+        return torchCameraId != null || (SYSFS_TORCH.exists() && SYSFS_TORCH.canWrite());
+    }
+
+    private void toggleTorch() {
+        boolean next = !torchOn;
+        if (torchCameraId != null) {
+            CameraManager cm = context.getSystemService(CameraManager.class);
+            if (cm != null) {
+                try {
+                    cm.setTorchMode(torchCameraId, next);
+                    torchOn = next;
+                    return;
+                } catch (Exception ignored) { }
+            }
+        }
+        if (SYSFS_TORCH.canWrite()) {
+            try (FileOutputStream out = new FileOutputStream(SYSFS_TORCH)) {
+                out.write((next ? "1\n" : "0\n").getBytes());
+                torchOn = next;
+            } catch (IOException ignored) { }
+        }
+    }
+
+    private void showQuickControls() {
+        if (quickSheet != null) return;
+        List<CharSequence> items = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        WifiManager wifi = context.getSystemService(WifiManager.class);
+        if (wifi != null) {
+            boolean on = wifi.isWifiEnabled();
+            items.add(context.getString(R.string.qs_wifi, context.getText(on ? R.string.qs_on : R.string.qs_off)));
+            actions.add(() -> { try { wifi.setWifiEnabled(!on); } catch (SecurityException ignored) { } });
+        }
+        BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+        if (bt != null) {
+            boolean on = bt.isEnabled();
+            items.add(context.getString(R.string.qs_bluetooth, context.getText(on ? R.string.qs_on : R.string.qs_off)));
+            actions.add(() -> { try { if (on) bt.disable(); else bt.enable(); } catch (SecurityException ignored) { } });
+        }
+        if (torchAvailable()) {
+            items.add(context.getString(R.string.qs_flashlight, context.getText(torchOn ? R.string.qs_on : R.string.qs_off)));
+            actions.add(this::toggleTorch);
+        }
+        AudioManager audio = context.getSystemService(AudioManager.class);
+        if (audio != null) {
+            boolean silent = audio.getRingerMode() != AudioManager.RINGER_MODE_NORMAL;
+            items.add(context.getString(R.string.qs_silent, context.getText(silent ? R.string.qs_on : R.string.qs_off)));
+            actions.add(() -> {
+                try { audio.setRingerMode(silent ? AudioManager.RINGER_MODE_NORMAL : AudioManager.RINGER_MODE_SILENT); }
+                catch (SecurityException ignored) { }
+            });
+        }
+        items.add(context.getText(R.string.qs_settings));
+        actions.add(() -> {
+            closeEvents();
+            Intent settings = new Intent("android.settings.SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { context.startActivity(settings); } catch (Exception ignored) { }
+        });
+        if (rows.getCount() > 0) {
+            items.add(context.getText(R.string.qs_clear_all));
+            actions.add(listener::cancelAllNotifications);
+        }
+        quickSheet = KeypadDialogs.showOptions(inflater.getContext(), inflater,
+                context.getText(R.string.quick_controls), items.toArray(new CharSequence[0]), 0,
+                actions.toArray(new Runnable[0]), TYPE_STATUS_BAR_PANEL, dialog -> quickSheet = null);
+    }
+
     void showPowerMenu() {
         if (powerMenu != null) return;
         CharSequence[] items = {context.getText(R.string.power_off), context.getText(R.string.restart),
@@ -357,7 +458,7 @@ public final class Shell {
         };
         powerMenu = KeypadDialogs.showOptions(inflater.getContext(), inflater,
                 context.getText(R.string.power_menu), items, 0, actions,
-                TYPE_STATUS_BAR_SUB_PANEL, dialog -> {
+                TYPE_STATUS_BAR_PANEL, dialog -> {
                     powerMenu = null;
                     try { service.onGlobalActionsHidden(); } catch (RemoteException ignored) { }
                 });

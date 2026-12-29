@@ -4,6 +4,15 @@
     <string name="no_events">没有新事件</string>
     <string name="battery">%1$d%%</string>
     <string name="clear">清除</string>
+    <string name="quick_controls">快捷控制</string>
+    <string name="qs_wifi">Wi-Fi：%1$s</string>
+    <string name="qs_bluetooth">蓝牙：%1$s</string>
+    <string name="qs_flashlight">手电筒：%1$s</string>
+    <string name="qs_silent">静音模式：%1$s</string>
+    <string name="qs_settings">设置</string>
+    <string name="qs_clear_all">清除全部通知</string>
+    <string name="qs_on">开启</string>
+    <string name="qs_off">关闭</string>
     <string name="unlock">解锁</string>
     <string name="keypad_locked">键盘已锁定</string>
     <string name="slide_to_unlock">滑开解锁</string>

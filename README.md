@@ -5,7 +5,7 @@ Shared feature-phone (keypad-first, small-screen) Android apps and standalone Sy
 ## Modules
 
 - `common` — shared OrangeOS theme, flat softkeys, D-pad/keypad navigation, multi-tap `KeypadEditText`, unified bottom sheets (`KeypadDialogs`: options with `1–9` quick pick, confirm, input, live slider), Switch row component (`MenuActivity.Item.toggle`), lists, and forms
-- `launcher` — standby screen (OrangeOS citrus mark, large clock, date, events, D-pad quick shortcuts), 3×3 app grid (`1–9` quick launch, move/reorder mode persisted across reboots, uninstall for non-system apps, `App info` → `KeypadSettings`)
+- `launcher` — standby screen (OrangeOS citrus mark, large clock, date, events, D-pad quick shortcuts, `#` long-press Silent/Normal toggle, `Options` → Events / Flashlight torch / Settings / Lock), 3×3 app grid (`1–9` quick launch, move/reorder mode persisted across reboots, reset order, uninstall for non-system apps, `App info` → `KeypadSettings`)
 - `settings` — **privileged (`platform`-signed)** complete replacement for stock AOSP Settings (includes `directBootAware` `FallbackHome` and handles all standard `android.settings.*` intents):
   - `Connections`: Airplane mode toggle, Wi-Fi toggle/scan/connect/forget/add hidden network, Bluetooth toggle/rename/live discovery/pair/unpair, Mobile SIM/operator info
   - `Display`: live brightness slider preview, auto brightness, screen timeout, live font size scale, vibration feedback
@@ -18,16 +18,16 @@ Shared feature-phone (keypad-first, small-screen) Android apps and standalone Sy
   - `Security`: lock keypad now, screen lock status, device form factor
   - `Developer options` (**unlocked by tapping `Build number` 7 times in `About`**): master toggle, `ADB debugging`, `Stay awake`, animation scales, `Show taps`, `Pointer location`, `Don't keep activities`, memory stats
   - `About`: OrangeOS version, model, Android version, `Build number` (7-tap unlock), kernel, IP, MAC, uptime, storage, memory, battery, `Options` → Reboot / Reboot to Recovery
-- `phone` — T9-friendly dialer (`0` long-press `+`, `CALL` key)
-- `contacts` — merged contacts with T9/pinyin-initial search and local editing
-- `messages` — SMS inbox, reader, composer with drafts
-- `calendar` — month grid with D-pad day/week navigation and event dots
+- `phone` — T9-friendly dialer (`0` long-press `+`, green `CALL` softkey, `Up` / `Options` → `Recent calls` call log with call/SMS/save actions, `Send SMS`, `Save to contacts`, `Clear`)
+- `contacts` — merged contacts with T9/pinyin-initial search (`#` quick text search), direct `Options` actions (Call/Message/Edit/New/Search), and pre-filled `phone` creation from dialer
+- `messages` — SMS inbox with contact name resolution (`PhoneLookup`), smart timestamps, reader options (Reply/Call/Delete with confirm), and composer with drafts
+- `calendar` — month grid (`*`/`#` prev/next month, `0` Today, `Options` → New event / Jump to date / Today / Month nav) with D-pad navigation and event dots
 - `clock` — alarm, timer (presets + custom minutes), and stopwatch (`HH:MM:SS`)
-- `calculator` — 4-function calculator (`↑+ ↓− ←× →÷`, `#` sign toggle)
+- `calculator` — 4-function calculator (`↑+ ↓− ←× →÷`, `#` sign toggle, `%` percentage, 10-entry calculation `History`, clean text operator menu)
 - `files` — file manager (`org.argon.keypad.files`) with copy/move/paste, internal/SD switcher, text viewer, multi-image viewer (Left/Right browse + delete), folder create/rename/delete/sort, and read-only `ApkFileProvider` handoff
 - `camera` — Camera1 + `SurfaceView` app (`org.argon.keypad.camera`) with async open, orientation fix, digital zoom (Up/Down), flash cycling (Right), resolution picker, self-timer, and full photo gallery browser (Left/Right + delete)
 - `installer` — **privileged (`platform`-signed)** complete replacement for stock `PackageInstaller` (`org.argon.keypad.installer`): handles `ACTION_VIEW`/`ACTION_INSTALL_PACKAGE` (`file://` & `content://`), `ACTION_DELETE`/`UNINSTALL_PACKAGE`, and OrangeOS runtime permission prompts (`GrantPermissionsActivity` for `REQUEST_PERMISSIONS`)
-- `systemui` — standalone transparent immersive status bar (`28dp`), events panel, form-factor-aware physical lockscreen (`ro.keypad.form_factor=slider|flip|candybar` + `LID_STATE_CHANGED`), and unified power menu (incl. reboot to recovery)
+- `systemui` — standalone transparent immersive status bar (`28dp`), events/notifications panel with **Quick Controls** sheet (`Wi-Fi`, `Bluetooth`, `Flashlight` torch via Camera2 or sysfs, `Silent mode`, `Settings`, `Clear notifications`), form-factor-aware physical lockscreen (`ro.keypad.form_factor=slider|flip|candybar` + `LID_STATE_CHANGED`), and unified power menu (incl. reboot to recovery)
 
 ## Integrating into any LineageOS / AOSP project
 

@@ -5,12 +5,18 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ResolveInfo;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,6 +36,7 @@ public final class MainActivity extends KeyActivity {
     private static final String PREFIX = "org.argon.keypad.";
     private static final String PREFS = "launcher_prefs";
     private static final String KEY_ORDER = "app_order";
+    private static final File SYSFS_TORCH = new File("/sys/class/leds/flashlight/brightness");
     private static final int GRID_COLS = 3;
     private static final List<String> DEFAULT_ORDER = Arrays.asList("phone", "contacts", "messages", "calendar",
             "clock", "calculator", "files", "camera", "settings");
@@ -45,12 +52,85 @@ public final class MainActivity extends KeyActivity {
     private Tiles adapter;
     private int selection;
     private int movingIndex = -1;
+    private boolean longPound;
+    private boolean torchOn;
+    private String torchCameraId;
+    private CameraManager.TorchCallback torchCallback;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        initTorch();
         if (state != null) selection = state.getInt("selection");
         if (state != null && state.getBoolean("grid")) showMenu();
         else showStandby();
+    }
+
+    @Override protected void onDestroy() {
+        CameraManager cm = getSystemService(CameraManager.class);
+        if (cm != null && torchCallback != null) cm.unregisterTorchCallback(torchCallback);
+        super.onDestroy();
+    }
+
+    private void initTorch() {
+        CameraManager cm = getSystemService(CameraManager.class);
+        if (cm == null) return;
+        try {
+            for (String id : cm.getCameraIdList()) {
+                Boolean flash = cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                if (Boolean.TRUE.equals(flash)) {
+                    torchCameraId = id;
+                    break;
+                }
+            }
+            if (torchCameraId != null) {
+                torchCallback = new CameraManager.TorchCallback() {
+                    @Override public void onTorchModeChanged(String cameraId, boolean enabled) {
+                        if (torchCameraId.equals(cameraId)) torchOn = enabled;
+                    }
+                };
+                cm.registerTorchCallback(torchCallback, null);
+            }
+        } catch (Exception ignored) { }
+    }
+
+    private boolean torchAvailable() {
+        return torchCameraId != null || (SYSFS_TORCH.exists() && SYSFS_TORCH.canWrite());
+    }
+
+    private void toggleTorch() {
+        boolean next = !torchOn;
+        if (torchCameraId != null) {
+            CameraManager cm = getSystemService(CameraManager.class);
+            if (cm != null) {
+                try {
+                    cm.setTorchMode(torchCameraId, next);
+                    torchOn = next;
+                    notice(next ? R.string.flashlight_on : R.string.flashlight_off);
+                    return;
+                } catch (Exception ignored) { }
+            }
+        }
+        if (SYSFS_TORCH.canWrite()) {
+            try (FileOutputStream out = new FileOutputStream(SYSFS_TORCH)) {
+                out.write((next ? "1\n" : "0\n").getBytes());
+                torchOn = next;
+                notice(next ? R.string.flashlight_on : R.string.flashlight_off);
+                return;
+            } catch (IOException ignored) { }
+        }
+        notice(org.argon.keypad.common.R.string.keypad_unavailable);
+    }
+
+    private void toggleSilentMode() {
+        AudioManager audio = getSystemService(AudioManager.class);
+        if (audio == null) return;
+        try {
+            boolean silent = audio.getRingerMode() != AudioManager.RINGER_MODE_NORMAL;
+            audio.setRingerMode(silent ? AudioManager.RINGER_MODE_NORMAL : AudioManager.RINGER_MODE_SILENT);
+            notice(silent ? R.string.silent_off : R.string.silent_on);
+        } catch (SecurityException e) {
+            notice(org.argon.keypad.common.R.string.keypad_unavailable);
+        }
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -208,6 +288,14 @@ public final class MainActivity extends KeyActivity {
             if (details.resolveActivity(getPackageManager()) != null) open(details);
             else appInfo(pkg);
         });
+        if (!loadSavedOrder().isEmpty()) {
+            labels.add(getText(R.string.reset_order));
+            actions.add(() -> {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_ORDER).apply();
+                notice(R.string.order_reset);
+                refreshGrid();
+            });
+        }
         options(appLabel, labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
     }
 
@@ -272,8 +360,19 @@ public final class MainActivity extends KeyActivity {
     }
 
     private void showOptions() {
-        options(R.string.options, new int[]{R.string.events, R.string.settings, R.string.lock},
-                this::openEvents, () -> suiteApp("settings"), this::lockKeypad);
+        List<CharSequence> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        labels.add(getText(R.string.events));
+        actions.add(this::openEvents);
+        if (torchAvailable()) {
+            labels.add(getText(torchOn ? R.string.flashlight_on : R.string.flashlight_off));
+            actions.add(this::toggleTorch);
+        }
+        labels.add(getText(R.string.settings));
+        actions.add(() -> suiteApp("settings"));
+        labels.add(getText(R.string.lock));
+        actions.add(this::lockKeypad);
+        options(R.string.options, labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
     }
 
     private void openEvents() {
@@ -359,6 +458,13 @@ public final class MainActivity extends KeyActivity {
         }
         if (event.getKeyCode() == KeyEvent.KEYCODE_CALL) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) suiteApp("phone");
+            return true;
+        }
+        if (standby != null && event.getKeyCode() == KeyEvent.KEYCODE_POUND) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                if (event.getRepeatCount() == 0) longPound = false;
+                else if (!longPound) { longPound = true; toggleSilentMode(); }
+            }
             return true;
         }
         if (standby != null && event.getKeyCode() >= KeyEvent.KEYCODE_0 && event.getKeyCode() <= KeyEvent.KEYCODE_9) {

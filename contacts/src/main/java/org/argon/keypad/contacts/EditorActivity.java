@@ -46,9 +46,13 @@ public final class EditorActivity extends KeyActivity {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS,
                 restore ? state.getString("name", "") : edit.name);
         ArrayList<String> saved = restore ? state.getStringArrayList("numbers") : null;
+        String prefillPhone = !restore && edit.numbers.isEmpty() ? getIntent().getStringExtra("phone") : null;
         int count = Math.max(1, saved == null ? edit.numbers.size() : saved.size());
         for (int i = 0; i < count; i++) {
-            addNumber(saved != null ? saved.get(i) : i < edit.numbers.size() ? edit.numbers.get(i).value : "", false);
+            String initial = saved != null ? saved.get(i)
+                    : i < edit.numbers.size() ? edit.numbers.get(i).value
+                    : i == 0 && prefillPhone != null ? prefillPhone : "";
+            addNumber(initial, false);
         }
         binding.add.setOnClickListener(view -> addNumber("", true));
         binding.hint.setText(R.string.editor_hint);

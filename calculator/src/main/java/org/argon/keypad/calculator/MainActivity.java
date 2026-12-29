@@ -6,6 +6,10 @@ import android.widget.Button;
 import android.widget.GridLayout;
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
 import org.argon.keypad.calculator.databinding.CalcKeyBinding;
 import org.argon.keypad.calculator.databinding.CalculatorBinding;
 import org.argon.keypad.common.KeyActivity;
@@ -13,8 +17,11 @@ import org.argon.keypad.common.KeyActivity;
 public final class MainActivity extends KeyActivity {
     private static final int[] OPERATORS = {R.string.add, R.string.subtract, R.string.multiply, R.string.divide};
     private static final MathContext PRECISION = MathContext.DECIMAL64;
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     private CalculatorBinding binding;
     private final Button[] operatorKeys = new Button[4];
+    private final Deque<String> historyExpr = new ArrayDeque<>();
+    private final Deque<String> historyVal = new ArrayDeque<>();
     private String entry = "";
     private String completed = "";
     private BigDecimal accumulator;
@@ -73,8 +80,48 @@ public final class MainActivity extends KeyActivity {
     }
 
     private void operationMenu() {
-        options(R.string.operation, new CharSequence[]{"+   ↑", "−   ↓", "×   ←", "÷   →", getText(R.string.clear)},
-                () -> apply(0), () -> apply(1), () -> apply(2), () -> apply(3), this::clear);
+        options(R.string.operation,
+                new int[]{R.string.op_add, R.string.op_sub, R.string.op_mul, R.string.op_div,
+                        R.string.op_percent, R.string.history, R.string.clear},
+                () -> apply(0), () -> apply(1), () -> apply(2), () -> apply(3),
+                this::applyPercent, this::showHistory, this::clear);
+    }
+
+    private void applyPercent() {
+        if (entry.isEmpty() || "-".equals(entry)) return;
+        try {
+            BigDecimal value = new BigDecimal(entry);
+            BigDecimal pct = value.divide(HUNDRED, PRECISION);
+            if (accumulator != null && (operator == 0 || operator == 1)) {
+                pct = accumulator.multiply(pct, PRECISION);
+            }
+            entry = format(pct);
+            result = false;
+            render();
+        } catch (NumberFormatException | ArithmeticException exception) {
+            notice(R.string.invalid);
+        }
+    }
+
+    private void showHistory() {
+        if (historyExpr.isEmpty()) {
+            notice(R.string.no_history);
+            return;
+        }
+        List<String> exprs = new ArrayList<>(historyExpr);
+        List<String> vals = new ArrayList<>(historyVal);
+        CharSequence[] labels = new CharSequence[exprs.size()];
+        Runnable[] actions = new Runnable[exprs.size()];
+        for (int i = 0; i < exprs.size(); i++) {
+            String val = vals.get(i);
+            labels[i] = exprs.get(i) + " " + val;
+            actions[i] = () -> {
+                reset();
+                entry = val;
+                render();
+            };
+        }
+        options(R.string.history, labels, actions);
     }
 
     private void enter(String digit) {
@@ -122,6 +169,14 @@ public final class MainActivity extends KeyActivity {
             result = next == -1;
             entry = result ? format(accumulator) : "";
             completed = result ? expression : "";
+            if (result && !expression.isEmpty()) {
+                historyExpr.addFirst(expression);
+                historyVal.addFirst(entry);
+                while (historyExpr.size() > 10) {
+                    historyExpr.removeLast();
+                    historyVal.removeLast();
+                }
+            }
             render();
         } catch (NumberFormatException | ArithmeticException exception) {
             notice(R.string.invalid);

@@ -18,4 +18,10 @@
     <string name="uninstall_confirm">Uninstall %1$s?</string>
     <string name="cannot_uninstall">System apps cannot be removed</string>
     <string name="order_saved">Order saved</string>
+    <string name="reset_order">Reset order</string>
+    <string name="order_reset">Order reset</string>
+    <string name="flashlight_on">Flashlight: On</string>
+    <string name="flashlight_off">Flashlight: Off</string>
+    <string name="silent_on">Silent mode on</string>
+    <string name="silent_off">Normal mode</string>
 </resources>

@@ -18,4 +18,10 @@
     <string name="uninstall_confirm">确定卸载 %1$s 吗？</string>
     <string name="cannot_uninstall">系统应用无法卸载</string>
     <string name="order_saved">已保存排序</string>
+    <string name="reset_order">恢复默认排序</string>
+    <string name="order_reset">已恢复默认排序</string>
+    <string name="flashlight_on">手电筒：开启</string>
+    <string name="flashlight_off">手电筒：关闭</string>
+    <string name="silent_on">已开启静音模式</string>
+    <string name="silent_off">已恢复正常响铃</string>
 </resources>

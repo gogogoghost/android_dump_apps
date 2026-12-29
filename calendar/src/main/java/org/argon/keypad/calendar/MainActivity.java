@@ -6,6 +6,7 @@ import android.database.Cursor;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.provider.CalendarContract.Events;
+import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -17,6 +18,7 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.time.format.FormatStyle;
 import java.time.format.TextStyle;
 import java.time.temporal.WeekFields;
@@ -70,8 +72,32 @@ public final class MainActivity extends KeyActivity {
     }
 
     private void monthOptions() {
-        options(org.argon.keypad.common.R.string.keypad_options, new int[]{R.string.today, R.string.previous, R.string.next},
-                () -> setDate(LocalDate.now()), () -> setDate(selected.minusMonths(1)), () -> setDate(selected.plusMonths(1)));
+        options(org.argon.keypad.common.R.string.keypad_options,
+                new int[]{R.string.create, R.string.today, R.string.jump_to_date, R.string.previous, R.string.next},
+                this::newEventOnSelected,
+                () -> setDate(LocalDate.now()),
+                this::promptJumpToDate,
+                () -> setDate(selected.minusMonths(1)),
+                () -> setDate(selected.plusMonths(1)));
+    }
+
+    private void newEventOnSelected() {
+        if (!allowed(Manifest.permission.WRITE_CALENDAR)) {
+            ask(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR);
+            return;
+        }
+        open(new Intent(this, EventActivity.class).putExtra("day", selected.toString()));
+    }
+
+    private void promptJumpToDate() {
+        input(getText(R.string.jump_to_date), getText(R.string.date_hint), selected.toString(),
+                InputType.TYPE_CLASS_DATETIME, getText(org.argon.keypad.common.R.string.keypad_select), text -> {
+                    try {
+                        setDate(LocalDate.parse(text.trim()));
+                    } catch (DateTimeParseException e) {
+                        notice(R.string.invalid_date);
+                    }
+                });
     }
 
     private void setDate(LocalDate date) {
@@ -154,6 +180,15 @@ public final class MainActivity extends KeyActivity {
             case KeyEvent.KEYCODE_DPAD_DOWN: daysToMove = 7; break;
             case KeyEvent.KEYCODE_DPAD_CENTER:
                 if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) openDay(selected);
+                return true;
+            case KeyEvent.KEYCODE_STAR:
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) setDate(selected.minusMonths(1));
+                return true;
+            case KeyEvent.KEYCODE_POUND:
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) setDate(selected.plusMonths(1));
+                return true;
+            case KeyEvent.KEYCODE_0:
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) setDate(LocalDate.now());
                 return true;
             default: return super.dispatchKeyEvent(event);
         }

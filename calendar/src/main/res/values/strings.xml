@@ -12,4 +12,7 @@
     <string name="event_time">Start time (HHMM)</string>
     <string name="all_day">All day</string>
     <string name="untitled">Untitled event</string>
+    <string name="jump_to_date">Jump to date</string>
+    <string name="date_hint">YYYY-MM-DD</string>
+    <string name="invalid_date">Enter date as YYYY-MM-DD</string>
 </resources>

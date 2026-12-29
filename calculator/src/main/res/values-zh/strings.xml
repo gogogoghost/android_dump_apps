@@ -10,4 +10,11 @@
     <string name="clear">清空</string>
     <string name="invalid">无法计算</string>
     <string name="erase">删除</string>
+    <string name="op_add">加 (+)</string>
+    <string name="op_sub">减 (−)</string>
+    <string name="op_mul">乘 (×)</string>
+    <string name="op_div">除 (÷)</string>
+    <string name="op_percent">百分比 (%)</string>
+    <string name="history">计算历史</string>
+    <string name="no_history">暂无历史记录</string>
 </resources>

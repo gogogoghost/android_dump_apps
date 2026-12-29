@@ -11,4 +11,12 @@
     <string name="end">挂断</string>
     <string name="erase">删除</string>
     <string name="unknown_number">未知号码</string>
+    <string name="recent_calls">通话记录</string>
+    <string name="no_recent_calls">暂无通话记录</string>
+    <string name="send_sms">发送短信</string>
+    <string name="save_contact">保存为联系人</string>
+    <string name="clear_number">清空号码</string>
+    <string name="call_incoming">来电</string>
+    <string name="call_outgoing">去电</string>
+    <string name="call_missed">未接</string>
 </resources>

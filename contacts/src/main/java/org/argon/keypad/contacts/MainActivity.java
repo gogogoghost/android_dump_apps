@@ -175,8 +175,30 @@ public final class MainActivity extends KeyActivity {
     }
 
     private void options() {
-        options(org.argon.keypad.common.R.string.keypad_options, new int[]{R.string.create, R.string.search},
-                this::create, this::beginSearch);
+        List<CharSequence> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        if (!shown.isEmpty()) {
+            Contact target = current();
+            if (!target.numbers.isEmpty()) {
+                String num = target.numbers.get(0).value;
+                labels.add(getText(R.string.call));
+                actions.add(() -> open(DetailsActivity.dial(num)));
+                labels.add(getText(R.string.message));
+                actions.add(() -> open(new Intent(Intent.ACTION_SENDTO,
+                        android.net.Uri.fromParts("smsto", num, null))));
+            }
+            labels.add(getText(R.string.edit));
+            actions.add(() -> {
+                if (!allowed(WRITE)) requestPermissions(new String[]{WRITE}, 2);
+                else open(new Intent(this, EditorActivity.class).setData(target.lookup));
+            });
+        }
+        labels.add(getText(R.string.create));
+        actions.add(this::create);
+        labels.add(getText(R.string.search));
+        actions.add(this::beginSearch);
+        options(org.argon.keypad.common.R.string.keypad_options,
+                labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
     }
 
     private void create() {
@@ -230,6 +252,10 @@ public final class MainActivity extends KeyActivity {
             if (!query.isEmpty() && (key == KeyEvent.KEYCODE_DEL || key == KeyEvent.KEYCODE_STAR)) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN) filter(query.substring(0,
                         query.offsetByCodePoints(query.length(), -1)), numericQuery);
+                return true;
+            }
+            if (key == KeyEvent.KEYCODE_POUND) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) beginSearch();
                 return true;
             }
             if (key == KeyEvent.KEYCODE_CALL && !shown.isEmpty()) {

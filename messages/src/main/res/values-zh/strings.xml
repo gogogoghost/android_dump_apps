@@ -19,4 +19,9 @@
     <string name="next_field">下一项</string>
     <string name="confirm_title">发送信息？</string>
     <string name="send_to">发送给 %1$s</string>
+    <string name="call_sender">拨打电话</string>
+    <string name="delete_message">删除</string>
+    <string name="delete_confirm">确定删除这条短信吗？</string>
+    <string name="deleted">已删除</string>
+    <string name="refresh">刷新</string>
 </resources>

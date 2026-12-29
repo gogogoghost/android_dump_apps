@@ -11,6 +11,8 @@ import android.view.View;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.widget.GridLayout;
+import java.util.ArrayList;
+import java.util.List;
 import org.argon.keypad.common.KeyActivity;
 import org.argon.keypad.phone.databinding.DialKeyBinding;
 import org.argon.keypad.phone.databinding.DialPadBinding;
@@ -91,13 +93,31 @@ public final class MainActivity extends KeyActivity {
         softKeys(org.argon.keypad.common.R.string.keypad_options, this::phoneOptions,
                 R.string.call, hasNumber ? this::call : null,
                 hasNumber ? R.string.erase : org.argon.keypad.common.R.string.keypad_back, this::back);
-        binding.actions.center.setTextColor(getColor(org.argon.keypad.common.R.color.keypad_call_dark));
+        binding.actions.center.setTextColor(getColor(org.argon.keypad.common.R.color.keypad_call));
     }
 
     private void phoneOptions() {
-        options(org.argon.keypad.common.R.string.keypad_options, new int[]{R.string.contacts, R.string.default_phone},
-                () -> open(new Intent().setClassName("org.argon.keypad.contacts", "org.argon.keypad.contacts.MainActivity")),
-                this::requestDefault);
+        String number = binding.number.getText().toString().trim();
+        List<CharSequence> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        if (!number.isEmpty()) {
+            labels.add(getText(R.string.send_sms));
+            actions.add(() -> open(new Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))));
+            labels.add(getText(R.string.save_contact));
+            actions.add(() -> open(new Intent().setClassName("org.argon.keypad.contacts",
+                    "org.argon.keypad.contacts.EditorActivity").putExtra("phone", number)));
+            labels.add(getText(R.string.clear_number));
+            actions.add(() -> binding.number.setText(""));
+        }
+        labels.add(getText(R.string.recent_calls));
+        actions.add(() -> open(new Intent(this, RecentCallsActivity.class)));
+        labels.add(getText(R.string.contacts));
+        actions.add(() -> open(new Intent().setClassName("org.argon.keypad.contacts",
+                "org.argon.keypad.contacts.MainActivity")));
+        labels.add(getText(R.string.default_phone));
+        actions.add(this::requestDefault);
+        options(org.argon.keypad.common.R.string.keypad_options,
+                labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
     }
 
     private void call() {
@@ -134,6 +154,12 @@ public final class MainActivity extends KeyActivity {
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int key = event.getKeyCode();
+        if (key == KeyEvent.KEYCODE_DPAD_UP && binding.number.length() == 0) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                open(new Intent(this, RecentCallsActivity.class));
+            }
+            return true;
+        }
         if (key == KeyEvent.KEYCODE_CALL || key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) call();
             return true;

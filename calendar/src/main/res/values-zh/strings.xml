@@ -12,4 +12,7 @@
     <string name="event_time">开始时间（时分，如 0930）</string>
     <string name="all_day">全天</string>
     <string name="untitled">未命名日程</string>
+    <string name="jump_to_date">跳转到日期</string>
+    <string name="date_hint">YYYY-MM-DD</string>
+    <string name="invalid_date">请输入 YYYY-MM-DD 格式日期</string>
 </resources>

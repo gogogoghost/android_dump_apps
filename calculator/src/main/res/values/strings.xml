@@ -10,4 +10,11 @@
     <string name="clear">Clear</string>
     <string name="invalid">Invalid calculation</string>
     <string name="erase">Delete</string>
+    <string name="op_add">Add (+)</string>
+    <string name="op_sub">Subtract (−)</string>
+    <string name="op_mul">Multiply (×)</string>
+    <string name="op_div">Divide (÷)</string>
+    <string name="op_percent">Percent (%)</string>
+    <string name="history">History</string>
+    <string name="no_history">No history yet</string>
 </resources>
