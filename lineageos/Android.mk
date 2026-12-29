@@ -4,15 +4,16 @@
 # device/<vendor>/<device>/Android.mk (or a small bridge Android.mk).
 #
 # Optional overrides:
-#   ANDROID_DUMB_APPS_INCLUDE_SYSTEMUI := true|false  (default: true)
-#   ANDROID_DUMB_APPS_INCLUDE_CONTACTS_PERMS := true|false (default: true)
+#   ANDROID_DUMB_APPS_INCLUDE_SYSTEMUI := true|false       (default: true)
+#   ANDROID_DUMB_APPS_INCLUDE_INSTALLER := true|false      (default: true)
+#   ANDROID_DUMB_APPS_INCLUDE_DEFAULT_PERMS := true|false  (default: true)
 
 ifneq ($(strip $(ANDROID_DUMB_APPS_APK_DIR)),)
 LOCAL_PATH := $(dir $(lastword $(MAKEFILE_LIST)))
 ANDROID_DUMB_APPS_MK_DIR := $(patsubst %/,%,$(LOCAL_PATH))
 ANDROID_DUMB_APPS_INCLUDE_SYSTEMUI ?= true
 ANDROID_DUMB_APPS_INCLUDE_INSTALLER ?= true
-ANDROID_DUMB_APPS_INCLUDE_CONTACTS_PERMS ?= true
+ANDROID_DUMB_APPS_INCLUDE_DEFAULT_PERMS ?= true
 
 define dumb-app-apk
 include $(CLEAR_VARS)
@@ -46,12 +47,12 @@ ifeq ($(ANDROID_DUMB_APPS_INCLUDE_INSTALLER),true)
 $(eval $(call dumb-app-apk,KeypadInstaller,installer,platform,true))
 endif
 
-ifeq ($(ANDROID_DUMB_APPS_INCLUDE_CONTACTS_PERMS),true)
+ifeq ($(ANDROID_DUMB_APPS_INCLUDE_DEFAULT_PERMS),true)
 include $(CLEAR_VARS)
-LOCAL_MODULE := default-permissions-contacts.xml
+LOCAL_MODULE := default-permissions-oos.xml
 LOCAL_MODULE_CLASS := ETC
 LOCAL_MODULE_PATH := $(TARGET_OUT_ETC)/default-permissions
-LOCAL_PREBUILT_MODULE_FILE := $(ANDROID_DUMB_APPS_MK_DIR)/default-permissions-contacts.xml
+LOCAL_PREBUILT_MODULE_FILE := $(ANDROID_DUMB_APPS_MK_DIR)/default-permissions-oos.xml
 LOCAL_MODULE_TAGS := optional
 include $(BUILD_PREBUILT)
 endif

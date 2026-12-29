@@ -1,0 +1,35 @@
+<exceptions>
+    <exception package="cc.jaxy.oos.files">
+        <permission name="android.permission.READ_EXTERNAL_STORAGE" fixed="false" />
+        <permission name="android.permission.WRITE_EXTERNAL_STORAGE" fixed="false" />
+    </exception>
+    <exception package="cc.jaxy.oos.camera">
+        <permission name="android.permission.CAMERA" fixed="false" />
+        <permission name="android.permission.READ_EXTERNAL_STORAGE" fixed="false" />
+        <permission name="android.permission.WRITE_EXTERNAL_STORAGE" fixed="false" />
+    </exception>
+    <exception package="cc.jaxy.oos.contacts">
+        <permission name="android.permission.READ_CONTACTS" fixed="false" />
+        <permission name="android.permission.WRITE_CONTACTS" fixed="false" />
+    </exception>
+    <exception package="cc.jaxy.oos.phone">
+        <permission name="android.permission.CALL_PHONE" fixed="false" />
+        <permission name="android.permission.READ_CALL_LOG" fixed="false" />
+    </exception>
+    <exception package="cc.jaxy.oos.messages">
+        <permission name="android.permission.READ_SMS" fixed="false" />
+        <permission name="android.permission.RECEIVE_SMS" fixed="false" />
+        <permission name="android.permission.SEND_SMS" fixed="false" />
+        <permission name="android.permission.READ_CONTACTS" fixed="false" />
+    </exception>
+    <exception package="cc.jaxy.oos.calendar">
+        <permission name="android.permission.READ_CALENDAR" fixed="false" />
+        <permission name="android.permission.WRITE_CALENDAR" fixed="false" />
+    </exception>
+    <exception package="cc.jaxy.oos.settings">
+        <permission name="android.permission.ACCESS_COARSE_LOCATION" fixed="false" />
+    </exception>
+    <exception package="cc.jaxy.oos.installer">
+        <permission name="android.permission.READ_EXTERNAL_STORAGE" fixed="false" />
+    </exception>
+</exceptions>

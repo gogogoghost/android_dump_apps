@@ -1,6 +1,0 @@
-<exceptions>
-    <exception package="cc.jaxy.oos.contacts">
-        <permission name="android.permission.READ_CONTACTS" fixed="false" />
-        <permission name="android.permission.WRITE_CONTACTS" fixed="false" />
-    </exception>
-</exceptions>

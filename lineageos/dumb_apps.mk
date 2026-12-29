@@ -22,6 +22,6 @@ ifneq ($(ANDROID_DUMB_APPS_INCLUDE_INSTALLER),false)
 PRODUCT_PACKAGES += KeypadInstaller
 endif
 
-ifneq ($(ANDROID_DUMB_APPS_INCLUDE_CONTACTS_PERMS),false)
-PRODUCT_PACKAGES += default-permissions-contacts.xml
+ifneq ($(ANDROID_DUMB_APPS_INCLUDE_DEFAULT_PERMS),false)
+PRODUCT_PACKAGES += default-permissions-oos.xml
 endif
