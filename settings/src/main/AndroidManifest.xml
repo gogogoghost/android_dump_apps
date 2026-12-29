@@ -50,6 +50,7 @@
                 <action android:name="android.settings.SOUND_SETTINGS" />
                 <action android:name="android.settings.DATE_SETTINGS" />
                 <action android:name="android.settings.LOCALE_SETTINGS" />
+                <action android:name="android.settings.INPUT_METHOD_SETTINGS" />
                 <action android:name="android.settings.APPLICATION_SETTINGS" />
                 <action android:name="android.settings.MANAGE_APPLICATIONS_SETTINGS" />
                 <action android:name="android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS" />

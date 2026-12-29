@@ -55,6 +55,7 @@ public final class Shell {
     private static final String TAG = "KeypadSystemUi";
     private static final String EVENTS = "org.argon.keypad.action.EVENTS";
     private static final String LOCK = "org.argon.keypad.action.LOCK";
+    private static final String IME_STATE = "org.argon.keypad.action.IME_STATE";
     private static final int TYPE_STATUS_BAR = 2000;
     private static final int TYPE_STATUS_BAR_PANEL = 2014;
     private static final File SYSFS_TORCH = new File("/sys/class/leds/flashlight/brightness");
@@ -223,6 +224,18 @@ public final class Shell {
                 }
             }
         }, shortcuts, "android.permission.EXPAND_STATUS_BAR", handler);
+        context.registerReceiver(new BroadcastReceiver() {
+            @Override public void onReceive(Context ignored, Intent intent) {
+                boolean visible = intent.getBooleanExtra("visible", false);
+                String badge = intent.getStringExtra("badge");
+                if (visible && badge != null && !badge.isEmpty()) {
+                    status.imeBadge.setText(badge);
+                    status.imeBadge.setVisibility(View.VISIBLE);
+                } else {
+                    status.imeBadge.setVisibility(View.GONE);
+                }
+            }
+        }, new IntentFilter(IME_STATE), null, handler);
     }
 
     public void post(Runnable task) { handler.post(task); }

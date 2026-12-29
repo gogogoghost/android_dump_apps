@@ -94,8 +94,19 @@
     <string name="time_updated">Time updated</string>
     <string name="timezone_updated">Time zone updated</string>
 
-    <string name="language">Language</string>
+    <string name="language">Language &amp; input</string>
+    <string name="system_language">System language</string>
     <string name="language_updated">Language updated</string>
+    <string name="t9_keyboard">T9 keyboard</string>
+    <string name="t9_langs_count">%1$d languages</string>
+    <string name="t9_active_ime">OrangeOS T9 IME</string>
+    <string name="t9_ime_enabled">Active</string>
+    <string name="t9_ime_disabled">Tap to enable</string>
+    <string name="t9_ime_activated">OrangeOS T9 enabled</string>
+    <string name="t9_autocap">Auto-capitalize</string>
+    <string name="t9_learning">Smart word learning</string>
+    <string name="t9_vibrate">Key vibration</string>
+    <string name="t9_keep_one">Keep at least one language enabled</string>
 
     <string name="apps">Applications</string>
     <string name="apps_count">%1$d apps</string>

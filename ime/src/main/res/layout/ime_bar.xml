@@ -1,0 +1,82 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:background="#11141B">
+    <View android:layout_width="match_parent" android:layout_height="1dp"
+        android:background="#262B36" />
+
+    <!-- Symbol / Emoji 3x3 Picker Panel (shown on * key) -->
+    <LinearLayout android:id="@+id/picker_panel" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical"
+        android:background="#141821" android:paddingHorizontal="6dp" android:paddingTop="6dp"
+        android:paddingBottom="4dp" android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="24dp"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/tab_punct" android:layout_width="0dp"
+                android:layout_height="22dp" android:layout_weight="1" android:gravity="center"
+                android:text="@string/tab_punct" android:textSize="12.5sp"
+                android:fontFamily="sans-serif-medium" />
+            <TextView android:id="@+id/tab_symbols" android:layout_width="0dp"
+                android:layout_height="22dp" android:layout_weight="1" android:gravity="center"
+                android:layout_marginHorizontal="3dp" android:text="@string/tab_symbols"
+                android:textSize="12.5sp" android:fontFamily="sans-serif-medium" />
+            <TextView android:id="@+id/tab_emoji" android:layout_width="0dp"
+                android:layout_height="22dp" android:layout_weight="1" android:gravity="center"
+                android:text="@string/tab_emoji" android:textSize="12.5sp"
+                android:fontFamily="sans-serif-medium" />
+            <TextView android:id="@+id/picker_page" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:paddingStart="6dp"
+                android:textColor="@color/keypad_muted" android:textSize="12sp" />
+        </LinearLayout>
+        <GridLayout android:id="@+id/picker_grid" android:layout_width="match_parent"
+            android:layout_height="114dp" android:layout_marginTop="4dp"
+            android:columnCount="3" android:rowCount="3" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="2dp" android:gravity="center"
+            android:text="@string/picker_hint" android:textColor="@color/keypad_muted"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <!-- Quick Mode / Language Picker Panel (shown on # long-press) -->
+    <LinearLayout android:id="@+id/mode_panel" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical"
+        android:background="#141821" android:padding="6dp" android:visibility="gone">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/mode_picker_title" android:textColor="@color/keypad_muted"
+            android:textSize="12sp" android:paddingBottom="4dp" />
+        <LinearLayout android:id="@+id/mode_list" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical" />
+    </LinearLayout>
+
+    <!-- Row 1: Mode badge + Pinyin syllable pills / composing preview / key hints -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="26dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingHorizontal="6dp">
+        <TextView android:id="@+id/mode_badge" android:layout_width="wrap_content"
+            android:layout_height="20dp" android:minWidth="32dp" android:gravity="center"
+            android:paddingHorizontal="6dp" android:background="@drawable/ime_pill_active"
+            android:textColor="@color/keypad_accent_text" android:textSize="12sp"
+            android:fontFamily="sans-serif-medium" />
+        <HorizontalScrollView android:id="@+id/syllables_scroll" android:layout_width="0dp"
+            android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginStart="6dp" android:scrollbars="none"
+            android:fillViewport="false" android:visibility="gone">
+            <LinearLayout android:id="@+id/syllables_row" android:layout_width="wrap_content"
+                android:layout_height="match_parent" android:orientation="horizontal"
+                android:gravity="center_vertical" />
+        </HorizontalScrollView>
+        <TextView android:id="@+id/hint_text" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="6dp" android:gravity="end|center_vertical"
+            android:text="@string/hint_keys" android:textColor="@color/keypad_muted"
+            android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+    </LinearLayout>
+
+    <!-- Row 2: Candidates bar (auto-hidden when idle) -->
+    <HorizontalScrollView android:id="@+id/candidates_scroll" android:layout_width="match_parent"
+        android:layout_height="34dp" android:scrollbars="none" android:paddingHorizontal="4dp"
+        android:visibility="gone">
+        <LinearLayout android:id="@+id/candidates_row" android:layout_width="wrap_content"
+            android:layout_height="match_parent" android:orientation="horizontal"
+            android:gravity="center_vertical" />
+    </HorizontalScrollView>
+</LinearLayout>

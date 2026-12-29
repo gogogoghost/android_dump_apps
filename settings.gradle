@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = 'KeypadApps'
-include ':common', ':launcher', ':settings', ':phone', ':contacts', ':messages', ':calendar', ':clock', ':calculator', ':files', ':camera', ':installer', ':systemui'
+include ':common', ':launcher', ':settings', ':phone', ':contacts', ':messages', ':calendar', ':clock', ':calculator', ':files', ':camera', ':installer', ':ime', ':systemui'

@@ -3,6 +3,7 @@ package org.argon.keypad.common;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.Rect;
+import android.provider.Settings;
 import android.text.InputType;
 import android.util.AttributeSet;
 import android.view.InputDevice;
@@ -23,7 +24,14 @@ public final class KeypadEditText extends EditText {
 
     public KeypadEditText(Context context, AttributeSet attributes) {
         super(context, attributes);
-        setShowSoftInputOnFocus(context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN));
+        setShowSoftInputOnFocus(isKeypadImeActive(context)
+                || context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN));
+    }
+
+    private static boolean isKeypadImeActive(Context context) {
+        String def = Settings.Secure.getString(context.getContentResolver(),
+                Settings.Secure.DEFAULT_INPUT_METHOD);
+        return def != null && def.contains("org.argon.keypad.ime");
     }
 
     @Override public boolean onKeyDown(int key, KeyEvent event) {
@@ -36,6 +44,10 @@ public final class KeypadEditText extends EditText {
                 if (next != null) next.requestFocus();
             }
             return true;
+        }
+        // When OrangeOS T9 IME is active, let InputMethodService handle all text input keys.
+        if (isKeypadImeActive(getContext())) {
+            return super.onKeyDown(key, event);
         }
         InputDevice device = event.getDevice();
         boolean keypad = (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0 &&
@@ -87,6 +99,9 @@ public final class KeypadEditText extends EditText {
 
     @Override protected void onFocusChanged(boolean focused, int direction, Rect previous) {
         previousDigit = -1;
+        if (focused && isKeypadImeActive(getContext())) {
+            setShowSoftInputOnFocus(true);
+        }
         super.onFocusChanged(focused, direction, previous);
     }
 }

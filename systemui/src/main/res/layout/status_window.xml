@@ -14,6 +14,11 @@
                 android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
                 android:importantForAccessibility="no" />
         </LinearLayout>
+        <TextView android:id="@+id/ime_badge" android:layout_width="wrap_content" android:layout_height="17dp"
+            android:layout_marginStart="5dp" android:paddingHorizontal="5dp" android:gravity="center"
+            android:background="@drawable/status_ime_pill" android:textColor="@color/keypad_accent_text"
+            android:textSize="10.5sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
+            android:visibility="gone" android:importantForAccessibility="no" />
         <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
         <org.argon.keypad.systemui.StatusGlyph android:id="@+id/wifi" android:layout_width="17dp"
             android:layout_height="15dp" android:layout_marginEnd="6dp" android:visibility="gone" />

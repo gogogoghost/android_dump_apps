@@ -71,6 +71,19 @@ public final class MainActivity extends MenuActivity {
     private static final int PAGE_WIFI = 1001;
     private static final int PAGE_BT = 1002;
     private static final int PAGE_MOBILE = 1003;
+    private static final int PAGE_SYSTEM_LOCALE = 1004;
+    private static final int PAGE_IME = 1005;
+
+    private static final String IME_ID = "org.argon.keypad.ime/.KeypadImeService";
+    private static final String[][] IME_LANGS = {
+            {"zh", "简体中文 (拼音)", "拼"},
+            {"en", "English", "EN"},
+            {"fr", "Français", "FR"},
+            {"de", "Deutsch", "DE"},
+            {"es", "Español", "ES"},
+            {"ru", "Русский", "RU"},
+            {"ja", "日本語 (かな)", "あ"}
+    };
 
     private static final int APPS_ALL = 0;
     private static final int APPS_USER = 1;
@@ -171,7 +184,10 @@ public final class MainActivity extends MenuActivity {
                 page = R.string.date_time;
                 break;
             case Settings.ACTION_LOCALE_SETTINGS:
-                page = R.string.language;
+                page = PAGE_SYSTEM_LOCALE;
+                break;
+            case Settings.ACTION_INPUT_METHOD_SETTINGS:
+                page = PAGE_IME;
                 break;
             case Settings.ACTION_APPLICATION_SETTINGS:
             case Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS:
@@ -234,6 +250,10 @@ public final class MainActivity extends MenuActivity {
             page = R.string.connectivity;
             render();
             selection(0);
+        } else if (page == PAGE_SYSTEM_LOCALE || page == PAGE_IME) {
+            page = R.string.language;
+            render();
+            selection(0);
         } else {
             devTapCount = 0;
             page = PAGE_MAIN;
@@ -272,6 +292,8 @@ public final class MainActivity extends MenuActivity {
         else if (page == PAGE_WIFI) heading(getText(R.string.wifi_networks));
         else if (page == PAGE_BT) heading(getText(R.string.bluetooth_settings));
         else if (page == PAGE_MOBILE) heading(getText(R.string.mobile));
+        else if (page == PAGE_SYSTEM_LOCALE) heading(getText(R.string.system_language));
+        else if (page == PAGE_IME) heading(getText(R.string.t9_keyboard));
         else heading(getText(page));
 
         List<Item> rows;
@@ -280,6 +302,8 @@ public final class MainActivity extends MenuActivity {
         else if (page == PAGE_WIFI) { rows = wifiNetworks(); emptyText = wifiEmptyText(); }
         else if (page == PAGE_BT) { rows = bluetoothDevices(); emptyText = btEmptyText(); }
         else if (page == PAGE_MOBILE) rows = mobileInfo();
+        else if (page == PAGE_SYSTEM_LOCALE) rows = systemLocalePage();
+        else if (page == PAGE_IME) rows = imeSettingsPage();
         else if (page == R.string.display) rows = display();
         else if (page == R.string.sound) rows = sound();
         else if (page == R.string.battery) rows = batteryPage();
@@ -1051,6 +1075,17 @@ public final class MainActivity extends MenuActivity {
     }
 
     private List<Item> language() {
+        List<String> enabledIme = enabledImeLangs();
+        return Arrays.asList(
+                new Item(keypad_ic_language, getText(R.string.system_language),
+                        Locale.getDefault().getDisplayName(Locale.getDefault()),
+                        () -> showPage(PAGE_SYSTEM_LOCALE)),
+                new Item(keypad_ic_language, getText(R.string.t9_keyboard),
+                        getString(R.string.t9_langs_count, enabledIme.size()),
+                        () -> showPage(PAGE_IME)));
+    }
+
+    private List<Item> systemLocalePage() {
         Locale current = Locale.getDefault();
         List<Item> rows = new ArrayList<>();
         for (Locale loc : LOCALES) {
@@ -1060,6 +1095,97 @@ public final class MainActivity extends MenuActivity {
             rows.add(Item.toggle(keypad_ic_language, title, loc.toLanguageTag(), active, () -> applyLocale(loc)));
         }
         return rows;
+    }
+
+    private List<Item> imeSettingsPage() {
+        List<Item> rows = new ArrayList<>();
+        String defIme = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
+        boolean active = IME_ID.equals(defIme);
+        rows.add(Item.toggle(keypad_ic_language, getText(R.string.t9_active_ime),
+                getText(active ? R.string.t9_ime_enabled : R.string.t9_ime_disabled), active,
+                this::activateOrangeIme));
+
+        List<String> enabled = enabledImeLangs();
+        for (String[] lang : IME_LANGS) {
+            String id = lang[0];
+            String label = lang[1];
+            String badge = lang[2];
+            boolean on = enabled.contains(id);
+            rows.add(Item.toggle(keypad_ic_language, label, badge, on, () -> toggleImeLang(id)));
+        }
+
+        boolean autoCap = Settings.Secure.getInt(getContentResolver(), "orangeos_ime_autocap", 1) != 0;
+        boolean learn = Settings.Secure.getInt(getContentResolver(), "orangeos_ime_learn", 1) != 0;
+        boolean vib = Settings.Secure.getInt(getContentResolver(), "orangeos_ime_vibrate", 0) != 0;
+        rows.add(Item.toggle(keypad_ic_info, getText(R.string.t9_autocap), null, autoCap,
+                () -> setSecureInt("orangeos_ime_autocap", autoCap ? 0 : 1)));
+        rows.add(Item.toggle(keypad_ic_info, getText(R.string.t9_learning), null, learn,
+                () -> setSecureInt("orangeos_ime_learn", learn ? 0 : 1)));
+        rows.add(Item.toggle(keypad_ic_display, getText(R.string.t9_vibrate), null, vib,
+                () -> setSecureInt("orangeos_ime_vibrate", vib ? 0 : 1)));
+        return rows;
+    }
+
+    private void activateOrangeIme() {
+        try {
+            String curEnabled = Settings.Secure.getString(getContentResolver(),
+                    Settings.Secure.ENABLED_INPUT_METHODS);
+            if (curEnabled == null || curEnabled.isEmpty()) {
+                Settings.Secure.putString(getContentResolver(), Settings.Secure.ENABLED_INPUT_METHODS, IME_ID);
+            } else if (!curEnabled.contains(IME_ID)) {
+                Settings.Secure.putString(getContentResolver(), Settings.Secure.ENABLED_INPUT_METHODS,
+                        curEnabled + ":" + IME_ID);
+            }
+            Settings.Secure.putString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD, IME_ID);
+            notice(R.string.t9_ime_activated);
+            render();
+        } catch (SecurityException e) {
+            notice(R.string.privileged_required);
+        }
+    }
+
+    private List<String> enabledImeLangs() {
+        String raw = Settings.Secure.getString(getContentResolver(), "orangeos_ime_langs");
+        if (raw == null || raw.trim().isEmpty()) raw = "zh,en";
+        List<String> list = new ArrayList<>();
+        for (String p : raw.split(",")) {
+            String t = p.trim();
+            if (!t.isEmpty() && !list.contains(t)) list.add(t);
+        }
+        return list;
+    }
+
+    private void toggleImeLang(String id) {
+        List<String> list = enabledImeLangs();
+        if (list.contains(id)) {
+            if (list.size() <= 1) {
+                notice(R.string.t9_keep_one);
+                return;
+            }
+            list.remove(id);
+        } else {
+            list.add(id);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(list.get(i));
+        }
+        try {
+            Settings.Secure.putString(getContentResolver(), "orangeos_ime_langs", sb.toString());
+            render();
+        } catch (SecurityException e) {
+            notice(R.string.privileged_required);
+        }
+    }
+
+    private void setSecureInt(String key, int val) {
+        try {
+            Settings.Secure.putInt(getContentResolver(), key, val);
+            render();
+        } catch (SecurityException e) {
+            notice(R.string.privileged_required);
+        }
     }
 
     private void applyLocale(Locale loc) {

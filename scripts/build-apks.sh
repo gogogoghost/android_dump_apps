@@ -6,7 +6,7 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 
 framework="${DUMB_APPS_FRAMEWORK_JAR:-${ARGON_FRAMEWORK_JAR:-}}"
 output="${DUMB_APPS_OUT_DIR:-$root/out/apks}"
-modules_csv="launcher,settings,phone,contacts,messages,calendar,clock,calculator,files,camera,installer,systemui"
+modules_csv="launcher,settings,phone,contacts,messages,calendar,clock,calculator,files,camera,installer,ime,systemui"
 gradle_args=()
 
 while [[ $# -gt 0 ]]; do

@@ -13,7 +13,7 @@ Shared feature-phone (keypad-first, small-screen) Android apps and standalone Sy
   - `Battery`: level/status, Battery saver toggle, health, temperature, voltage
   - `Storage`: internal & SD card usage + quick jump to `Files`
   - `Date and time`: 24-hour & automatic time switches, 18-zone picker with UTC offsets, manual date/time inputs
-  - `Language`: native locale picker (`LocalePicker.updateLocale`, CJK ready)
+  - `Language & input`: native locale picker (`LocalePicker.updateLocale`, CJK ready) + **`T9 keyboard`** settings (active IME toggle, per-language switches for `简体中文 (拼音)`, `English`, `Français`, `Deutsch`, `Español`, `Русский`, `日本語`, plus auto-capitalization, smart word-frequency learning, and key vibration toggles; handles `android.settings.INPUT_METHOD_SETTINGS`)
   - `Applications`: filter (All/User/System), sort (Name/Size), dedicated **`AppDetailsActivity`** (`Open`, `Force stop`, `Uninstall`, `Clear cache`, `Clear data`, concise runtime `Permissions` Switch toggles, APK metadata)
   - `Security`: lock keypad now, screen lock status, device form factor
   - `Developer options` (**unlocked by tapping `Build number` 7 times in `About`**): master toggle, `ADB debugging`, `Stay awake`, animation scales, `Show taps`, `Pointer location`, `Don't keep activities`, memory stats
@@ -27,7 +27,10 @@ Shared feature-phone (keypad-first, small-screen) Android apps and standalone Sy
 - `files` — file manager (`org.argon.keypad.files`) with copy/move/paste, internal/SD switcher, text viewer, multi-image viewer (Left/Right browse + delete), folder create/rename/delete/sort, and read-only `ApkFileProvider` handoff
 - `camera` — Camera1 + `SurfaceView` app (`org.argon.keypad.camera`) with async open, orientation fix, digital zoom (Up/Down), flash cycling (Right), resolution picker, self-timer, and full photo gallery browser (Left/Right + delete)
 - `installer` — **privileged (`platform`-signed)** complete replacement for stock `PackageInstaller` (`org.argon.keypad.installer`): handles `ACTION_VIEW`/`ACTION_INSTALL_PACKAGE` (`file://` & `content://`), `ACTION_DELETE`/`UNINSTALL_PACKAGE`, and OrangeOS runtime permission prompts (`GrantPermissionsActivity` for `REQUEST_PERMISSIONS`)
-- `systemui` — standalone transparent immersive status bar (`28dp`), events/notifications panel with **Quick Controls** sheet (`Wi-Fi`, `Bluetooth`, `Flashlight` torch via Camera2 or sysfs, `Silent mode`, `Settings`, `Clear notifications`), form-factor-aware physical lockscreen (`ro.keypad.form_factor=slider|flip|candybar` + `LID_STATE_CHANGED`), and unified power menu (incl. reboot to recovery)
+- `ime` — built-in lightweight multilingual T9 & Pinyin `InputMethodService` (`org.argon.keypad.ime`, `1.1 MB` APK, ~`14 MB` PSS, zero SQLite):
+  - 7 built-in binary dictionaries (`ime/scripts/build_dicts.py` → `ime/src/main/assets/dicts/`): `zh.t9p` (412 syllables + 24k `rime-ice` phrases + T9-initials abbreviations), `en`/`fr`/`de`/`es`/`ru` `.t9d` (12k–15k words each from AOSP LatinIME), `ja.t9j` (5k keitai kana→kanji readings from ICU EDICT), plus `abc` multi-tap and `123` numeric modes with LRU user frequency learning
+  - Physical-keypad ergonomics: compact 2-row dark/orange candidate & Pinyin syllable strip, live inline composing preview, `1` smart punctuation cycle, `*` 3×3 tabbed Punctuation / Symbols / full-color Emoji picker (`1–9` quick pick, `0` page, `*` tab, recent emojis), `#` cycle enabled languages (long-press quick Mode picker), `BACK` smart backspace/clear, auto-hide on non-editable focus, and `org.argon.keypad.action.IME_STATE` sync with `KeypadSystemUI`
+- `systemui` — standalone transparent immersive status bar (`28dp`) with live OrangeOS IME mode badge, events/notifications panel with **Quick Controls** sheet (`Wi-Fi`, `Bluetooth`, `Flashlight` torch via Camera2 or sysfs, `Silent mode`, `Settings`, `Clear notifications`), form-factor-aware physical lockscreen (`ro.keypad.form_factor=slider|flip|candybar` + `LID_STATE_CHANGED`), and unified power menu (incl. reboot to recovery)
 
 ## Integrating into any LineageOS / AOSP project
 
