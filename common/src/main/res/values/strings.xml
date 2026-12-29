@@ -11,4 +11,5 @@
     <string name="keypad_number_mode">123</string>
     <string name="keypad_options">Options</string>
     <string name="keypad_select">Select</string>
+    <string name="keypad_toggle">Toggle</string>
 </resources>

@@ -1,9 +1,9 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
     android:orientation="horizontal" android:gravity="center_vertical"
-    android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="5dp" android:paddingBottom="5dp">
+    android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="6dp" android:paddingBottom="6dp">
     <ImageView android:id="@+id/icon" android:layout_width="22dp" android:layout_height="22dp"
-        android:layout_marginEnd="10dp" android:tint="@color/keypad_accent"
+        android:layout_marginEnd="10dp"
         android:importantForAccessibility="no" android:visibility="gone" />
     <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
         android:orientation="vertical">
@@ -11,12 +11,15 @@
             android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-medium"
             android:textColor="@color/keypad_primary" android:textSize="16sp" />
         <TextView android:id="@+id/summary" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:maxLines="1" android:ellipsize="end"
-            android:textColor="@color/keypad_secondary" android:textSize="13.5sp"
+            android:maxLines="2" android:ellipsize="end"
+            android:textColor="@color/keypad_secondary" android:textSize="13sp"
             android:visibility="gone" />
     </LinearLayout>
+    <ImageView android:id="@+id/toggle" android:layout_width="38dp" android:layout_height="22dp"
+        android:layout_marginStart="8dp" android:importantForAccessibility="no"
+        android:visibility="gone" />
     <TextView android:id="@+id/chevron" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginStart="6dp" android:text="›" android:textSize="18sp"
+        android:layout_marginStart="6dp" android:text="›" android:textSize="20sp"
         android:textColor="@color/keypad_muted" android:importantForAccessibility="no"
         android:visibility="gone" />
 </LinearLayout>

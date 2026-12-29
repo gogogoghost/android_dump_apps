@@ -14,12 +14,16 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.SeekBar;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
 import org.argon.keypad.common.databinding.KeypadActionsBinding;
 import org.argon.keypad.common.databinding.KeypadConfirmBinding;
 import org.argon.keypad.common.databinding.KeypadInputBinding;
 import org.argon.keypad.common.databinding.KeypadOptionBinding;
 import org.argon.keypad.common.databinding.KeypadOptionsBinding;
+import org.argon.keypad.common.databinding.KeypadSliderBinding;
 
 public final class KeypadDialogs {
     private KeypadDialogs() { }
@@ -149,6 +153,68 @@ public final class KeypadDialogs {
         });
         presentSheet(dialog, 0);
         sheet.input.requestFocus();
+        return dialog;
+    }
+
+    public static Dialog showSlider(Context context, LayoutInflater inflater, CharSequence title,
+            int min, int max, int initial, int step, IntFunction<CharSequence> formatter,
+            IntConsumer onPreview, IntConsumer onConfirm, Runnable onCancel) {
+        Dialog dialog = new SheetDialog(context);
+        KeypadSliderBinding sheet = KeypadSliderBinding.inflate(inflater);
+        dialog.setContentView(sheet.getRoot());
+        sheet.title.setText(title);
+        int range = Math.max(1, max - min);
+        final int[] current = {Math.max(min, Math.min(max, initial))};
+        final boolean[] confirmed = {false};
+        sheet.seek.setMax(range);
+        sheet.seek.setProgress(current[0] - min);
+        sheet.value.setText(formatter.apply(current[0]));
+        sheet.seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                current[0] = min + progress;
+                sheet.value.setText(formatter.apply(current[0]));
+                if (fromUser && onPreview != null) onPreview.accept(current[0]);
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
+        Runnable confirmAction = () -> {
+            confirmed[0] = true;
+            dialog.dismiss();
+            if (onConfirm != null) onConfirm.accept(current[0]);
+        };
+        dialog.setOnDismissListener(d -> {
+            if (!confirmed[0] && onCancel != null) onCancel.run();
+        });
+        bindSoftKeys(sheet.actions, null, null, context.getText(R.string.keypad_save), confirmAction,
+                context.getText(R.string.keypad_cancel), dialog::dismiss);
+        dialog.setOnKeyListener((window, key, event) -> {
+            if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    int delta = key == KeyEvent.KEYCODE_DPAD_RIGHT ? step : -step;
+                    int next = Math.max(min, Math.min(max, current[0] + delta));
+                    if (next != current[0]) {
+                        current[0] = next;
+                        sheet.seek.setProgress(next - min);
+                        sheet.value.setText(formatter.apply(next));
+                        if (onPreview != null) onPreview.accept(next);
+                    }
+                }
+                return true;
+            }
+            if (key == KeyEvent.KEYCODE_SOFT_RIGHT || key == KeyEvent.KEYCODE_F2 || key == KeyEvent.KEYCODE_BACK) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) dialog.dismiss();
+                return true;
+            }
+            if (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER
+                    || key == KeyEvent.KEYCODE_MENU || key == KeyEvent.KEYCODE_F1 || key == KeyEvent.KEYCODE_SOFT_LEFT) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) confirmAction.run();
+                return true;
+            }
+            return false;
+        });
+        presentSheet(dialog, 0);
+        sheet.seek.requestFocus();
         return dialog;
     }
 

@@ -11,4 +11,5 @@
     <string name="keypad_number_mode">123</string>
     <string name="keypad_options">选项</string>
     <string name="keypad_select">选择</string>
+    <string name="keypad_toggle">切换</string>
 </resources>

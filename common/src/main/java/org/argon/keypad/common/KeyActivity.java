@@ -13,6 +13,8 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
 import org.argon.keypad.common.databinding.KeypadActionsBinding;
 
 public abstract class KeyActivity extends Activity {
@@ -97,6 +99,13 @@ public abstract class KeyActivity extends Activity {
             int inputType, CharSequence positiveLabel, Consumer<String> onSubmit) {
         KeypadDialogs.showInput(this, getLayoutInflater(), title, hint, initialText,
                 inputType, positiveLabel, onSubmit);
+    }
+
+    protected final void slider(CharSequence title, int min, int max, int initial, int step,
+            IntFunction<CharSequence> formatter, IntConsumer onPreview,
+            IntConsumer onConfirm, Runnable onCancel) {
+        KeypadDialogs.showSlider(this, getLayoutInflater(), title, min, max, initial, step,
+                formatter, onPreview, onConfirm, onCancel);
     }
 
     protected final void options(int title, int[] labels, Runnable... commands) {

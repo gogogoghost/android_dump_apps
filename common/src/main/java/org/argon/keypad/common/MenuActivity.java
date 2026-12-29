@@ -1,5 +1,6 @@
 package org.argon.keypad.common;
 
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
@@ -14,15 +15,33 @@ import org.argon.keypad.common.databinding.KeypadRowBinding;
 public abstract class MenuActivity extends KeyActivity {
     public static final class Item {
         final int icon;
+        final Drawable iconDrawable;
         final CharSequence label;
         final CharSequence summary;
+        final Boolean checked;
         final Runnable action;
 
         public Item(int icon, CharSequence label, CharSequence summary, Runnable action) {
+            this(icon, null, label, summary, null, action);
+        }
+
+        public Item(Drawable iconDrawable, CharSequence label, CharSequence summary, Runnable action) {
+            this(0, iconDrawable, label, summary, null, action);
+        }
+
+        private Item(int icon, Drawable iconDrawable, CharSequence label, CharSequence summary,
+                Boolean checked, Runnable action) {
             this.icon = icon;
+            this.iconDrawable = iconDrawable;
             this.label = label;
             this.summary = summary;
+            this.checked = checked;
             this.action = action;
+        }
+
+        public static Item toggle(int icon, CharSequence label, CharSequence summary,
+                boolean checked, Runnable action) {
+            return new Item(icon, null, label, summary, checked, action);
         }
     }
 
@@ -75,8 +94,10 @@ public abstract class MenuActivity extends KeyActivity {
     private void updateKeys() {
         if (backAction == null) return;
         int position = selectedPosition();
-        boolean actionable = position < adapter.getCount() && adapter.getItem(position).action != null;
-        softKeys(leftLabel, leftAction, R.string.keypad_select, actionable ? () -> activate(selectedPosition()) : null,
+        Item current = position < adapter.getCount() ? adapter.getItem(position) : null;
+        boolean actionable = current != null && current.action != null;
+        int centerText = current != null && current.checked != null ? R.string.keypad_toggle : R.string.keypad_select;
+        softKeys(leftLabel, leftAction, centerText, actionable ? () -> activate(selectedPosition()) : null,
                 R.string.keypad_back, backAction);
     }
 
@@ -96,6 +117,15 @@ public abstract class MenuActivity extends KeyActivity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        int code = event.getKeyCode();
+        if ((code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)
+                && event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+            int pos = selectedPosition();
+            if (pos < adapter.getCount() && adapter.getItem(pos).checked != null) {
+                activate(pos);
+                return true;
+            }
+        }
         return KeyNavigation.loopList(binding.list, event) || super.dispatchKeyEvent(event);
     }
 
@@ -111,12 +141,29 @@ public abstract class MenuActivity extends KeyActivity {
                     : (KeypadRowBinding) view.getTag();
             row.getRoot().setTag(row);
             Item item = getItem(position);
-            row.icon.setImageResource(item.icon);
-            row.icon.setVisibility(item.icon == 0 ? View.GONE : View.VISIBLE);
+            if (item.iconDrawable != null) {
+                row.icon.setImageDrawable(item.iconDrawable);
+                row.icon.setImageTintList(null);
+                row.icon.clearColorFilter();
+                row.icon.setVisibility(View.VISIBLE);
+            } else if (item.icon != 0) {
+                row.icon.setImageResource(item.icon);
+                row.icon.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.keypad_accent)));
+                row.icon.setVisibility(View.VISIBLE);
+            } else {
+                row.icon.setVisibility(View.GONE);
+            }
             row.label.setText(item.label);
             row.summary.setText(item.summary);
             row.summary.setVisibility(item.summary == null || item.summary.length() == 0 ? View.GONE : View.VISIBLE);
-            row.chevron.setVisibility(item.action != null ? View.VISIBLE : View.GONE);
+            if (item.checked != null) {
+                row.toggle.setImageResource(item.checked ? R.drawable.keypad_switch_on : R.drawable.keypad_switch_off);
+                row.toggle.setVisibility(View.VISIBLE);
+                row.chevron.setVisibility(View.GONE);
+            } else {
+                row.toggle.setVisibility(View.GONE);
+                row.chevron.setVisibility(item.action != null ? View.VISIBLE : View.GONE);
+            }
             return row.getRoot();
         }
     }
