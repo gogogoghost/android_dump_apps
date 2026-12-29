@@ -1,0 +1,18 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+    android:background="@drawable/keypad_options_surface">
+    <View android:layout_width="28dp" android:layout_height="3dp"
+        android:layout_gravity="center_horizontal" android:layout_marginTop="7dp"
+        android:background="@drawable/keypad_sheet_handle" />
+    <TextView android:id="@+id/title"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="14dp" android:paddingTop="8dp"
+        android:textColor="@color/keypad_primary" android:textSize="14sp"
+        android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/message"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="14dp" android:paddingTop="6dp" android:paddingBottom="14dp"
+        android:textColor="@color/keypad_secondary" android:textSize="12sp"
+        android:lineSpacingMultiplier="1.2" />
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

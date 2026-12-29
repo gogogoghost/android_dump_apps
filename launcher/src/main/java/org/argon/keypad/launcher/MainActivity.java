@@ -2,6 +2,8 @@ package org.argon.keypad.launcher;
 
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
@@ -11,9 +13,13 @@ import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import java.text.Collator;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.argon.keypad.common.KeyActivity;
 import org.argon.keypad.common.KeyNavigation;
 import org.argon.keypad.launcher.databinding.AppGridBinding;
@@ -22,16 +28,23 @@ import org.argon.keypad.launcher.databinding.StandbyBinding;
 
 public final class MainActivity extends KeyActivity {
     private static final String PREFIX = "org.argon.keypad.";
-    private static final List<String> ORDER = java.util.Arrays.asList("phone", "contacts", "messages", "calendar",
-            "clock", "calculator", "settings");
+    private static final String PREFS = "launcher_prefs";
+    private static final String KEY_ORDER = "app_order";
+    private static final int GRID_COLS = 3;
+    private static final List<String> DEFAULT_ORDER = Arrays.asList("phone", "contacts", "messages", "calendar",
+            "clock", "calculator", "files", "settings");
     private static final int[] ICONS = {R.drawable.icon_phone, R.drawable.icon_contacts, R.drawable.icon_messages,
-            R.drawable.icon_calendar, R.drawable.icon_clock, R.drawable.icon_calculator, R.drawable.icon_settings};
+            R.drawable.icon_calendar, R.drawable.icon_clock, R.drawable.icon_calculator,
+            R.drawable.icon_files, R.drawable.icon_settings};
     private static final int[] ACCENTS = {0xFF21A366, 0xFF805AD5, 0xFF2777D3,
-            0xFFEA580C, 0xFFD97706, 0xFF1597A5, 0xFF68727D};
+            0xFFEA580C, 0xFFD97706, 0xFF1597A5, 0xFF4F46E5, 0xFF68727D};
     private StandbyBinding standby;
     private AppGridBinding grid;
     private List<ResolveInfo> gridApps = new ArrayList<>();
+    private List<ResolveInfo> moveBackup;
+    private Tiles adapter;
     private int selection;
+    private int movingIndex = -1;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -42,12 +55,14 @@ public final class MainActivity extends KeyActivity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        cancelMove();
         showStandby();
     }
 
     @Override protected void onResume() {
         super.onResume();
         updateDate();
+        if (grid != null && movingIndex < 0) refreshGrid();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -58,6 +73,8 @@ public final class MainActivity extends KeyActivity {
 
     private void showStandby() {
         grid = null;
+        movingIndex = -1;
+        moveBackup = null;
         standby = StandbyBinding.inflate(getLayoutInflater());
         bindActions(standby.actions);
         standby.actions.getRoot().setBackgroundColor(0);
@@ -80,19 +97,32 @@ public final class MainActivity extends KeyActivity {
 
     private void showMenu() {
         standby = null;
+        movingIndex = -1;
+        moveBackup = null;
         grid = AppGridBinding.inflate(getLayoutInflater());
         bindActions(grid.actions);
         setContentView(grid.getRoot());
-        List<ResolveInfo> apps = installedApps();
-        gridApps = apps;
-        grid.grid.setAdapter(new Tiles(apps));
-        grid.grid.setOnItemClickListener((parent, view, position, id) -> launch(apps, position));
-        softKeys(R.string.options, () -> showAppOptions(apps), R.string.open,
-                apps.isEmpty() ? null : () -> launch(apps, selectedPosition()),
+        adapter = new Tiles();
+        grid.grid.setAdapter(adapter);
+        grid.grid.setOnItemClickListener((parent, view, position, id) -> {
+            if (movingIndex >= 0) finishMove();
+            else launch(gridApps, position);
+        });
+        refreshGrid();
+    }
+
+    private void refreshGrid() {
+        if (grid == null) return;
+        gridApps = installedApps();
+        selection = Math.max(0, Math.min(selection, Math.max(0, gridApps.size() - 1)));
+        grid.title.setText(R.string.menu);
+        adapter.notifyDataSetChanged();
+        softKeys(R.string.options, () -> showAppOptions(gridApps), R.string.open,
+                gridApps.isEmpty() ? null : () -> launch(gridApps, selectedPosition()),
                 org.argon.keypad.common.R.string.keypad_back, this::onBackPressed);
         if (!grid.getRoot().isInTouchMode()) {
             grid.grid.requestFocus();
-            grid.grid.setSelection(Math.min(selection, Math.max(0, apps.size() - 1)));
+            grid.grid.setSelection(selection);
         }
     }
 
@@ -103,33 +133,132 @@ public final class MainActivity extends KeyActivity {
         result.removeIf(app -> app.activityInfo.packageName.equals(getPackageName())
                 || app.activityInfo.packageName.equals("org.lineageos.trebuchet")
                 || customSettings && app.activityInfo.packageName.equals("com.android.settings"));
-        result.sort(Comparator.comparingInt(this::priority).thenComparing(
-                app -> app.loadLabel(getPackageManager()).toString(), Collator.getInstance()));
+        Map<String, Integer> savedRank = loadSavedOrder();
+        Collator collator = Collator.getInstance();
+        result.sort(Comparator
+                .comparingInt((ResolveInfo app) -> {
+                    Integer rank = savedRank.get(app.activityInfo.packageName);
+                    return rank != null ? rank : 1000 + defaultPriority(app);
+                })
+                .thenComparing(app -> app.loadLabel(getPackageManager()).toString(), collator));
         return result;
     }
 
-    private int priority(ResolveInfo app) {
+    private Map<String, Integer> loadSavedOrder() {
+        Map<String, Integer> map = new HashMap<>();
+        String raw = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_ORDER, "");
+        if (raw == null || raw.isEmpty()) return map;
+        String[] parts = raw.split(",");
+        for (int i = 0; i < parts.length; i++) {
+            String pkg = parts[i].trim();
+            if (!pkg.isEmpty() && !map.containsKey(pkg)) map.put(pkg, i);
+        }
+        return map;
+    }
+
+    private void saveOrder() {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < gridApps.size(); i++) {
+            if (i > 0) out.append(',');
+            out.append(gridApps.get(i).activityInfo.packageName);
+        }
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        prefs.edit().putString(KEY_ORDER, out.toString()).apply();
+    }
+
+    private int defaultPriority(ResolveInfo app) {
         String name = app.activityInfo.packageName;
-        int index = name.startsWith(PREFIX) ? ORDER.indexOf(name.substring(PREFIX.length())) : -1;
-        return index < 0 ? ORDER.size() : index;
+        int index = name.startsWith(PREFIX) ? DEFAULT_ORDER.indexOf(name.substring(PREFIX.length())) : -1;
+        return index < 0 ? DEFAULT_ORDER.size() : index;
     }
 
     private void launch(List<ResolveInfo> apps, int position) {
+        if (position < 0 || position >= apps.size()) return;
         ResolveInfo app = apps.get(position);
         selection = position;
         open(Intent.makeMainActivity(new ComponentName(app.activityInfo.packageName, app.activityInfo.name)));
     }
 
     private int selectedPosition() {
-        return Math.max(0, grid.grid.getSelectedItemPosition());
+        return Math.max(0, Math.min(grid.grid.getSelectedItemPosition(), Math.max(0, gridApps.size() - 1)));
     }
 
     private void showAppOptions(List<ResolveInfo> apps) {
         if (apps.isEmpty()) return;
-        ResolveInfo app = apps.get(selectedPosition());
-        options(R.string.options, new int[]{R.string.app_info},
-                () -> open(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:" + app.activityInfo.packageName))));
+        int pos = selectedPosition();
+        ResolveInfo app = apps.get(pos);
+        String pkg = app.activityInfo.packageName;
+        CharSequence appLabel = app.loadLabel(getPackageManager());
+        boolean removable = (app.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) == 0;
+        List<CharSequence> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        labels.add(getText(R.string.open));
+        actions.add(() -> launch(apps, pos));
+        labels.add(getText(R.string.move_app));
+        actions.add(() -> startMove(pos));
+        if (removable) {
+            labels.add(getText(R.string.uninstall));
+            actions.add(() -> confirmUninstall(pkg, appLabel));
+        }
+        labels.add(getText(R.string.app_info));
+        actions.add(() -> open(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + pkg))));
+        options(appLabel, labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
+    }
+
+    private void startMove(int position) {
+        if (grid == null || position < 0 || position >= gridApps.size()) return;
+        moveBackup = new ArrayList<>(gridApps);
+        movingIndex = position;
+        selection = position;
+        CharSequence label = gridApps.get(position).loadLabel(getPackageManager());
+        grid.title.setText(getString(R.string.moving_title, label));
+        adapter.notifyDataSetChanged();
+        grid.grid.setSelection(movingIndex);
+        softKeys(0, null, R.string.done, this::finishMove,
+                org.argon.keypad.common.R.string.keypad_cancel, this::cancelMove);
+    }
+
+    private void moveStep(int delta) {
+        if (movingIndex < 0 || gridApps.size() <= 1) return;
+        int target = movingIndex + delta;
+        if (target < 0 || target >= gridApps.size()) return;
+        Collections.swap(gridApps, movingIndex, target);
+        movingIndex = target;
+        selection = target;
+        adapter.notifyDataSetChanged();
+        grid.grid.setSelection(movingIndex);
+    }
+
+    private void finishMove() {
+        if (movingIndex < 0) return;
+        saveOrder();
+        movingIndex = -1;
+        moveBackup = null;
+        notice(R.string.order_saved);
+        refreshGrid();
+    }
+
+    private void cancelMove() {
+        if (movingIndex < 0) return;
+        if (moveBackup != null) gridApps = new ArrayList<>(moveBackup);
+        movingIndex = -1;
+        moveBackup = null;
+        if (grid != null) {
+            grid.title.setText(R.string.menu);
+            adapter.notifyDataSetChanged();
+            softKeys(R.string.options, () -> showAppOptions(gridApps), R.string.open,
+                    gridApps.isEmpty() ? null : () -> launch(gridApps, selectedPosition()),
+                    org.argon.keypad.common.R.string.keypad_back, this::onBackPressed);
+            grid.grid.setSelection(Math.max(0, Math.min(selection, Math.max(0, gridApps.size() - 1))));
+        }
+    }
+
+    private void confirmUninstall(String pkg, CharSequence label) {
+        confirm(getText(R.string.uninstall), getString(R.string.uninstall_confirm, label),
+                getText(R.string.uninstall),
+                () -> open(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg))),
+                getText(org.argon.keypad.common.R.string.keypad_cancel), true);
     }
 
     private void showOptions() {
@@ -162,6 +291,10 @@ public final class MainActivity extends KeyActivity {
     }
 
     @Override public void onBackPressed() {
+        if (movingIndex >= 0) {
+            cancelMove();
+            return;
+        }
         if (grid != null) {
             selection = selectedPosition();
             showStandby();
@@ -169,6 +302,28 @@ public final class MainActivity extends KeyActivity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (grid != null && movingIndex >= 0) {
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
+                    || code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                    if (code == KeyEvent.KEYCODE_DPAD_LEFT) moveStep(-1);
+                    else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) moveStep(1);
+                    else if (code == KeyEvent.KEYCODE_DPAD_UP) moveStep(-GRID_COLS);
+                    else moveStep(GRID_COLS);
+                }
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) finishMove();
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_SOFT_RIGHT || code == KeyEvent.KEYCODE_F2) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) cancelMove();
+                return true;
+            }
+            return true;
+        }
         if (standby != null && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) showMenu();
             return true;
@@ -207,10 +362,8 @@ public final class MainActivity extends KeyActivity {
     }
 
     private final class Tiles extends BaseAdapter {
-        private final List<ResolveInfo> apps;
-        Tiles(List<ResolveInfo> apps) { this.apps = apps; }
-        @Override public int getCount() { return apps.size(); }
-        @Override public ResolveInfo getItem(int position) { return apps.get(position); }
+        @Override public int getCount() { return gridApps.size(); }
+        @Override public ResolveInfo getItem(int position) { return gridApps.get(position); }
         @Override public long getItemId(int position) { return position; }
         @Override public View getView(int position, View view, ViewGroup parent) {
             AppTileBinding tile;
@@ -221,7 +374,7 @@ public final class MainActivity extends KeyActivity {
                 tile = (AppTileBinding) view.getTag();
             }
             ResolveInfo app = getItem(position);
-            int index = priority(app);
+            int index = defaultPriority(app);
             if (index < ICONS.length) {
                 tile.icon.setImageResource(ICONS[index]);
                 tile.icon.setColorFilter(0xFFFFFFFF);
@@ -230,6 +383,11 @@ public final class MainActivity extends KeyActivity {
                 tile.icon.setImageDrawable(app.loadIcon(getPackageManager()));
                 tile.icon.clearColorFilter();
                 tile.icon.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF2A2E35));
+            }
+            if (position == movingIndex) {
+                tile.getRoot().setBackgroundResource(R.drawable.launcher_tile_moving);
+            } else {
+                tile.getRoot().setBackgroundResource(R.drawable.launcher_tile);
             }
             tile.label.setText(app.loadLabel(getPackageManager()));
             tile.slot.setText(position < 9 ? Integer.toString(position + 1) : "");

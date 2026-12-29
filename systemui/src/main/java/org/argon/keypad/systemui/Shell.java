@@ -1,7 +1,7 @@
 package org.argon.keypad.systemui;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.IActivityManager;
 import android.app.Notification;
 import android.app.PendingIntent;
@@ -39,6 +39,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.argon.keypad.common.KeyNavigation;
+import org.argon.keypad.common.KeypadDialogs;
 import org.argon.keypad.common.databinding.KeypadRowBinding;
 import org.argon.keypad.systemui.databinding.EventsScreenBinding;
 import org.argon.keypad.systemui.databinding.StatusWindowBinding;
@@ -74,7 +75,7 @@ public final class Shell {
     private int wifiLevel = -1;
     private float startY;
     private boolean swipeOpened;
-    private AlertDialog powerMenu;
+    private Dialog powerMenu;
 
     public static Shell get(Context context) {
         if (instance == null) instance = new Shell(context.getApplicationContext());
@@ -347,32 +348,30 @@ public final class Shell {
 
     void showPowerMenu() {
         if (powerMenu != null) return;
-        powerMenu = new AlertDialog.Builder(inflater.getContext()).setTitle(R.string.power_menu)
-                .setItems(new CharSequence[]{context.getText(R.string.power_off), context.getText(R.string.restart),
-                                context.getText(R.string.restart_recovery)},
-                        (dialog, index) -> {
-                            try {
-                                if (index == 0) service.shutdown();
-                                else if (index == 1) service.reboot(false, null);
-                                else service.reboot(false, "recovery");
-                            } catch (RemoteException exception) {
-                                Log.e(TAG, "Power action failed", exception);
-                            }
-                        }).setNegativeButton(org.argon.keypad.common.R.string.keypad_cancel, null).create();
-        powerMenu.getWindow().setType(TYPE_STATUS_BAR_SUB_PANEL);
-        powerMenu.setOnKeyListener((dialog, key, event) -> {
-            if (key == KeyEvent.KEYCODE_F2 || key == KeyEvent.KEYCODE_SOFT_RIGHT) {
-                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) dialog.dismiss();
-                return true;
-            }
-            return false;
-        });
-        powerMenu.setOnDismissListener(dialog -> {
-            powerMenu = null;
-            try { service.onGlobalActionsHidden(); } catch (RemoteException ignored) { }
-        });
-        powerMenu.show();
+        CharSequence[] items = {context.getText(R.string.power_off), context.getText(R.string.restart),
+                context.getText(R.string.restart_recovery)};
+        Runnable[] actions = {
+                () -> runPowerAction(0),
+                () -> runPowerAction(1),
+                () -> runPowerAction(2)
+        };
+        powerMenu = KeypadDialogs.showOptions(inflater.getContext(), inflater,
+                context.getText(R.string.power_menu), items, 0, actions,
+                TYPE_STATUS_BAR_SUB_PANEL, dialog -> {
+                    powerMenu = null;
+                    try { service.onGlobalActionsHidden(); } catch (RemoteException ignored) { }
+                });
         try { service.onGlobalActionsShown(); } catch (RemoteException ignored) { }
+    }
+
+    private void runPowerAction(int index) {
+        try {
+            if (index == 0) service.shutdown();
+            else if (index == 1) service.reboot(false, null);
+            else service.reboot(false, "recovery");
+        } catch (RemoteException exception) {
+            Log.e(TAG, "Power action failed", exception);
+        }
     }
 
     private final class EventListener extends NotificationListenerService {

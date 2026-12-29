@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/keypad_background" android:orientation="vertical">
+    <TextView android:id="@+id/title" style="@style/KeypadCompactTitle"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
+    <ScrollView android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:scrollbars="none">
+        <TextView android:id="@+id/content" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingHorizontal="10dp" android:paddingVertical="8dp"
+            android:fontFamily="monospace" android:textSize="11sp"
+            android:textColor="@color/keypad_secondary" android:lineSpacingMultiplier="1.25" />
+    </ScrollView>
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

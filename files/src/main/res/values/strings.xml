@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">Files</string>
+    <string name="storage">Internal storage</string>
+    <string name="downloads">Downloads</string>
+    <string name="empty_folder">Empty folder</string>
+    <string name="open">Open</string>
+    <string name="install_apk">Install APK</string>
+    <string name="install_confirm">Install %1$s?</string>
+    <string name="rename">Rename</string>
+    <string name="delete">Delete</string>
+    <string name="delete_confirm">Delete %1$s?</string>
+    <string name="details">Details</string>
+    <string name="new_folder">New folder</string>
+    <string name="folder_name">Folder name</string>
+    <string name="new_name">New name</string>
+    <string name="refresh">Refresh</string>
+    <string name="sort_name">Sort: Name</string>
+    <string name="sort_size">Sort: Size</string>
+    <string name="sort_date">Sort: Date</string>
+    <string name="create">Create</string>
+    <string name="items_count">%1$d items</string>
+    <string name="detail_summary">Path: %1$s\nSize: %2$s\nModified: %3$s</string>
+    <string name="done">Done</string>
+    <string name="failed">Operation failed</string>
+    <string name="truncated">\n\n… (truncated at 64 KB)</string>
+    <string name="permission_hint">Storage access is needed to browse files and install APKs.</string>
+</resources>

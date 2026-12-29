@@ -1,7 +1,6 @@
 package org.argon.keypad.contacts;
 
 import android.Manifest;
-import android.app.AlertDialog;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.KeyEvent;
@@ -148,11 +147,9 @@ public final class EditorActivity extends KeyActivity {
     @Override public void onBackPressed() {
         if (saving) return;
         if (edit == null || !modified()) { super.onBackPressed(); return; }
-        AlertDialog dialog = new AlertDialog.Builder(this).setMessage(R.string.discard_prompt)
-                .setPositiveButton(R.string.discard, (window, button) -> finish())
-                .setNegativeButton(R.string.keep_editing, null).create();
-        dialog.setOnShowListener(window -> dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus());
-        dialog.show();
+        confirm(null, getText(R.string.discard_prompt),
+                getText(R.string.discard), this::finish,
+                getText(R.string.keep_editing), true);
     }
 
     private boolean modified() {

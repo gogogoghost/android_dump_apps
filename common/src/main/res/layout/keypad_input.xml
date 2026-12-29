@@ -1,0 +1,20 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+    android:background="@drawable/keypad_options_surface">
+    <View android:layout_width="28dp" android:layout_height="3dp"
+        android:layout_gravity="center_horizontal" android:layout_marginTop="7dp"
+        android:background="@drawable/keypad_sheet_handle" />
+    <TextView android:id="@+id/title"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="14dp" android:paddingTop="8dp"
+        android:textColor="@color/keypad_primary" android:textSize="14sp"
+        android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+    <org.argon.keypad.common.KeypadEditText android:id="@+id/input"
+        android:layout_width="match_parent" android:layout_height="38dp"
+        android:layout_marginHorizontal="12dp" android:layout_marginTop="10dp" android:layout_marginBottom="12dp"
+        android:paddingHorizontal="10dp" android:singleLine="true"
+        android:background="@drawable/keypad_entry"
+        android:textColor="@color/keypad_primary" android:textColorHint="@color/keypad_muted"
+        android:textSize="13sp" android:importantForAutofill="no" />
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

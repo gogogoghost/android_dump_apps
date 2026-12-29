@@ -1,7 +1,6 @@
 package org.argon.keypad.contacts;
 
 import android.Manifest;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.ContactsContract.CommonDataKinds.Phone;
@@ -107,12 +106,10 @@ public final class DetailsActivity extends KeyActivity {
         Uri lookup = contact.lookup;
         work(() -> store.editable(lookup), edit -> {
             if (edit == null) { notice(R.string.managed); return; }
-            AlertDialog dialog = new AlertDialog.Builder(this)
-                    .setMessage(getString(R.string.confirm, contact.name.isEmpty() ? getString(R.string.unnamed) : contact.name))
-                    .setPositiveButton(R.string.delete, (window, button) -> delete(store, edit))
-                    .setNegativeButton(org.argon.keypad.common.R.string.keypad_cancel, null).create();
-            dialog.setOnShowListener(window -> dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus());
-            dialog.show();
+            String displayName = contact.name.isEmpty() ? getString(R.string.unnamed) : contact.name;
+            confirm(getText(R.string.delete), getString(R.string.confirm, displayName),
+                    getText(R.string.delete), () -> delete(store, edit),
+                    getText(org.argon.keypad.common.R.string.keypad_cancel), true);
         }, () -> notice(R.string.unavailable));
     }
 

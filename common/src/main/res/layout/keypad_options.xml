@@ -1,9 +1,19 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
     android:background="@drawable/keypad_options_surface">
-    <TextView android:id="@+id/title" style="@style/KeypadCompactTitle"
-        android:layout_width="match_parent" android:layout_height="wrap_content" />
-    <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:divider="@null" android:listSelector="@drawable/keypad_soft_focus" android:defaultFocusHighlightEnabled="false" />
+    <View android:layout_width="28dp" android:layout_height="3dp"
+        android:layout_gravity="center_horizontal" android:layout_marginTop="7dp"
+        android:background="@drawable/keypad_sheet_handle" />
+    <TextView android:id="@+id/title"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="12dp" android:paddingTop="6dp" android:paddingBottom="4dp"
+        android:textColor="@color/keypad_muted" android:textSize="11sp"
+        android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+    <ListView android:id="@+id/list"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="6dp" android:paddingBottom="6dp"
+        android:clipToPadding="false" android:divider="@null" android:scrollbars="none"
+        android:listSelector="@drawable/keypad_soft_focus"
+        android:defaultFocusHighlightEnabled="false" />
     <include android:id="@+id/actions" layout="@layout/keypad_actions" />
 </LinearLayout>

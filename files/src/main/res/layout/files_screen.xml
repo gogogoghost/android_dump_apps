@@ -1,0 +1,27 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/keypad_background" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="38dp" android:orientation="vertical" android:gravity="center_vertical"
+        android:paddingHorizontal="12dp" android:paddingVertical="4dp"
+        android:background="@drawable/keypad_header_bar">
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/app_name" android:textColor="@color/keypad_primary"
+            android:textSize="16sp" android:fontFamily="sans-serif-medium"
+            android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/path" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/keypad_muted" android:textSize="10sp"
+            android:maxLines="1" android:ellipsize="start" />
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:paddingHorizontal="6dp" android:paddingVertical="2dp"
+            android:clipToPadding="false" android:divider="@null" android:scrollbars="none"
+            android:listSelector="@drawable/keypad_soft_focus" android:defaultFocusHighlightEnabled="false" />
+        <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:gravity="center" android:paddingHorizontal="20dp"
+            android:text="@string/empty_folder" android:textColor="@color/keypad_muted"
+            android:textSize="13sp" android:visibility="gone" />
+    </FrameLayout>
+    <include android:id="@+id/actions" layout="@layout/keypad_actions" />
+</LinearLayout>

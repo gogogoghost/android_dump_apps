@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">文件</string>
+    <string name="storage">内部存储</string>
+    <string name="downloads">下载</string>
+    <string name="empty_folder">空文件夹</string>
+    <string name="open">打开</string>
+    <string name="install_apk">安装 APK</string>
+    <string name="install_confirm">确定安装 %1$s 吗？</string>
+    <string name="rename">重命名</string>
+    <string name="delete">删除</string>
+    <string name="delete_confirm">确定删除 %1$s 吗？</string>
+    <string name="details">详情</string>
+    <string name="new_folder">新建文件夹</string>
+    <string name="folder_name">文件夹名称</string>
+    <string name="new_name">新名称</string>
+    <string name="refresh">刷新</string>
+    <string name="sort_name">排序：名称</string>
+    <string name="sort_size">排序：大小</string>
+    <string name="sort_date">排序：时间</string>
+    <string name="create">创建</string>
+    <string name="items_count">%1$d 项</string>
+    <string name="detail_summary">路径：%1$s\n大小：%2$s\n修改：%3$s</string>
+    <string name="done">完成</string>
+    <string name="failed">操作失败</string>
+    <string name="truncated">\n\n…（已截断至 64 KB）</string>
+    <string name="permission_hint">需要存储权限才能浏览文件和安装 APK。</string>
+</resources>

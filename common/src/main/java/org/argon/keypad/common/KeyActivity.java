@@ -1,19 +1,12 @@
 package org.argon.keypad.common;
 
 import android.app.Activity;
-import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
-import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewGroup;
-import android.view.Window;
 import android.widget.Button;
-import android.widget.ArrayAdapter;
 import android.widget.Toast;
 import java.util.Arrays;
 import java.util.concurrent.Callable;
@@ -21,7 +14,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import org.argon.keypad.common.databinding.KeypadActionsBinding;
-import org.argon.keypad.common.databinding.KeypadOptionsBinding;
 
 public abstract class KeyActivity extends Activity {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
@@ -87,39 +79,24 @@ public abstract class KeyActivity extends Activity {
     }
 
     protected final void options(int title, CharSequence[] labels, int initialSelection, Runnable... commands) {
-        if (labels.length == 0) return;
-        Dialog dialog = new Dialog(this);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        KeypadOptionsBinding sheet = KeypadOptionsBinding.inflate(getLayoutInflater());
-        dialog.setContentView(sheet.getRoot());
-        sheet.title.setText(title);
-        sheet.list.setAdapter(new ArrayAdapter<>(this, R.layout.keypad_option, labels));
-        int visibleRows = Math.min(labels.length, 4);
-        sheet.list.getLayoutParams().height = Math.round(visibleRows * 44 * getResources().getDisplayMetrics().density);
-        sheet.list.setOnItemClickListener((parent, row, position, id) -> {
-            dialog.dismiss();
-            commands[position].run();
-        });
-        setSoftKeys(sheet.actions, 0, null, R.string.keypad_select, () -> {
-            int position = Math.max(0, sheet.list.getSelectedItemPosition());
-            dialog.dismiss();
-            commands[position].run();
-        }, R.string.keypad_back, dialog::dismiss);
-        dialog.setOnKeyListener((window, key, event) -> {
-            if (key == KeyEvent.KEYCODE_SOFT_RIGHT || key == KeyEvent.KEYCODE_F2) {
-                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) dialog.dismiss();
-                return true;
-            }
-            return KeyNavigation.loopList(sheet.list, event);
-        });
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.show();
-        Window window = dialog.getWindow();
-        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        window.setGravity(Gravity.BOTTOM);
-        sheet.list.requestFocus();
-        sheet.list.setSelection(Math.max(0, Math.min(initialSelection, labels.length - 1)));
+        KeypadDialogs.showOptions(this, getLayoutInflater(), getText(title), labels, initialSelection, commands);
+    }
+
+    protected final void options(CharSequence title, CharSequence[] labels, Runnable... commands) {
+        KeypadDialogs.showOptions(this, getLayoutInflater(), title, labels, 0, commands);
+    }
+
+    protected final void confirm(CharSequence title, CharSequence message,
+            CharSequence positiveLabel, Runnable onPositive,
+            CharSequence negativeLabel, boolean danger) {
+        KeypadDialogs.showConfirm(this, getLayoutInflater(), title, message,
+                positiveLabel, onPositive, negativeLabel, danger);
+    }
+
+    protected final void input(CharSequence title, CharSequence hint, String initialText,
+            int inputType, CharSequence positiveLabel, Consumer<String> onSubmit) {
+        KeypadDialogs.showInput(this, getLayoutInflater(), title, hint, initialText,
+                inputType, positiveLabel, onSubmit);
     }
 
     protected final void options(int title, int[] labels, Runnable... commands) {
