@@ -26,6 +26,8 @@ public final class MainActivity extends KeyActivity {
             "clock", "calculator", "settings");
     private static final int[] ICONS = {R.drawable.icon_phone, R.drawable.icon_contacts, R.drawable.icon_messages,
             R.drawable.icon_calendar, R.drawable.icon_clock, R.drawable.icon_calculator, R.drawable.icon_settings};
+    private static final int[] ACCENTS = {0xFF21A366, 0xFF805AD5, 0xFF2777D3,
+            0xFFEA580C, 0xFFD97706, 0xFF1597A5, 0xFF68727D};
     private StandbyBinding standby;
     private AppGridBinding grid;
     private List<ResolveInfo> gridApps = new ArrayList<>();
@@ -58,8 +60,13 @@ public final class MainActivity extends KeyActivity {
         grid = null;
         standby = StandbyBinding.inflate(getLayoutInflater());
         bindActions(standby.actions);
+        standby.actions.getRoot().setBackgroundColor(0);
         setContentView(standby.getRoot());
         standby.events.setOnClickListener(view -> openEvents());
+        standby.shortcutUp.setOnClickListener(view -> openEvents());
+        standby.shortcutLeft.setOnClickListener(view -> suiteApp("messages"));
+        standby.shortcutRight.setOnClickListener(view -> suiteApp("clock"));
+        standby.shortcutDown.setOnClickListener(view -> contacts());
         softKeys(R.string.options, this::showOptions, R.string.menu, this::showMenu, R.string.contacts, this::contacts);
         updateDate();
     }
@@ -215,8 +222,15 @@ public final class MainActivity extends KeyActivity {
             }
             ResolveInfo app = getItem(position);
             int index = priority(app);
-            if (index < ICONS.length) tile.icon.setImageResource(ICONS[index]);
-            else tile.icon.setImageDrawable(app.loadIcon(getPackageManager()));
+            if (index < ICONS.length) {
+                tile.icon.setImageResource(ICONS[index]);
+                tile.icon.setColorFilter(0xFFFFFFFF);
+                tile.icon.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENTS[index]));
+            } else {
+                tile.icon.setImageDrawable(app.loadIcon(getPackageManager()));
+                tile.icon.clearColorFilter();
+                tile.icon.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF2A2E35));
+            }
             tile.label.setText(app.loadLabel(getPackageManager()));
             tile.slot.setText(position < 9 ? Integer.toString(position + 1) : "");
             tile.slot.setVisibility(position < 9 ? View.VISIBLE : View.GONE);

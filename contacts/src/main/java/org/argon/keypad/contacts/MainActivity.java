@@ -135,7 +135,7 @@ public final class MainActivity extends KeyActivity {
         rows.notifyDataSetChanged();
         binding.empty.setText(!readable ? org.argon.keypad.common.R.string.keypad_permission_required
                 : failed && !loaded ? R.string.unavailable
-                : !loaded ? R.string.loading : query.isEmpty() ? R.string.empty : R.string.no_matches);
+                : !loaded ? R.string.empty : query.isEmpty() ? R.string.empty : R.string.no_matches);
         binding.searchButton.setVisibility(readable && !editing ? View.VISIBLE : View.GONE);
         if (readable && !editing) {
             if (!query.isEmpty()) binding.searchButton.setText(getString(R.string.search_value, query));

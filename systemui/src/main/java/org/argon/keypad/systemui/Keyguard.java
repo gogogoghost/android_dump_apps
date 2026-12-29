@@ -2,10 +2,14 @@ package org.argon.keypad.systemui;
 
 import android.app.admin.DevicePolicyManager;
 import android.app.trust.ITrustManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.RemoteException;
 import android.os.ServiceManager;
 import android.os.SystemClock;
+import android.os.SystemProperties;
 import android.telephony.TelephonyManager;
 import android.text.InputType;
 import android.util.Log;
@@ -26,11 +30,18 @@ import org.argon.keypad.systemui.databinding.KeyguardScreenBinding;
 
 public final class Keyguard {
     private static final String TAG = "KeypadKeyguard";
+    private static final String ACTION_LID_STATE_CHANGED = "lineageos.intent.action.LID_STATE_CHANGED";
+    private static final String EXTRA_LID_STATE = "lineageos.intent.extra.LID_STATE";
+    private static final int LID_ABSENT = -1;
+    private static final int LID_CLOSED = 0;
+    private static final int LID_OPEN = 1;
     private static final long SOFTKEY_TIMEOUT_MS = 2500;
     private final Shell shell;
     private final Context context;
     private final LayoutInflater inflater;
     private final LockPatternUtils credentials;
+    private final String formFactor;
+    private int lidState = LID_ABSENT;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final List<IKeyguardStateCallback> observers = new ArrayList<>();
     private final List<IKeyguardDismissCallback> dismissRequests = new ArrayList<>();
@@ -52,6 +63,34 @@ public final class Keyguard {
         this.context = context;
         this.inflater = inflater;
         credentials = new LockPatternUtils(context);
+        formFactor = SystemProperties.get("ro.keypad.form_factor", "candybar").toLowerCase(Locale.US);
+        IntentFilter lidFilter = new IntentFilter(ACTION_LID_STATE_CHANGED);
+        context.registerReceiver(new BroadcastReceiver() {
+            @Override public void onReceive(Context ignored, Intent intent) {
+                int state = intent.getIntExtra(EXTRA_LID_STATE, LID_ABSENT);
+                onLidStateChanged(state);
+            }
+        }, lidFilter);
+    }
+
+    private boolean isSlider() { return "slider".equals(formFactor); }
+
+    private boolean isFlip() { return "flip".equals(formFactor); }
+
+    private boolean hasPhysicalLid() { return isSlider() || isFlip() || lidState != LID_ABSENT; }
+
+    private void onLidStateChanged(int state) {
+        if (state == lidState) return;
+        int previous = lidState;
+        lidState = state;
+        Log.i(TAG, "Lid state changed: " + previous + " -> " + state + " (formFactor=" + formFactor + ")");
+        if (state == LID_CLOSED) {
+            lock(true);
+        } else if (state == LID_OPEN) {
+            if (!showing || switching || simLocked()) return;
+            if (!credentials.isSecure(user)) unlock();
+            else if (binding != null && binding.credential.isShown()) binding.credential.requestFocus();
+        }
     }
 
     public boolean isShowing() { return showing; }
@@ -158,6 +197,7 @@ public final class Keyguard {
         binding.date.setFormat24Hour(datePattern);
         boolean secured = credentials.isSecure(user);
         binding.actions.getRoot().setVisibility(View.VISIBLE);
+        binding.actions.getRoot().setBackgroundColor(0);
         binding.actions.left.setVisibility(secured ? View.INVISIBLE : View.VISIBLE);
         binding.actions.center.setVisibility(secured ? View.VISIBLE : View.INVISIBLE);
         binding.actions.right.setVisibility(secured ? View.VISIBLE : View.INVISIBLE);
@@ -168,7 +208,9 @@ public final class Keyguard {
             binding.prompt.setText(R.string.keypad_locked);
             unlockButton().setEnabled(false);
         } else if (!credentials.isSecure(user)) {
-            binding.prompt.setText(R.string.keypad_locked);
+            if (isSlider() && lidState == LID_CLOSED) binding.prompt.setText(R.string.slide_to_unlock);
+            else if (isFlip() && lidState == LID_CLOSED) binding.prompt.setText(R.string.flip_to_unlock);
+            else binding.prompt.setText(R.string.keypad_locked);
         } else if (credentialQuality == DevicePolicyManager.PASSWORD_QUALITY_SOMETHING) {
             addPattern();
         } else {
@@ -182,8 +224,8 @@ public final class Keyguard {
         unlockButton().setOnClickListener(view -> {
             if (pattern != null) submitPattern(cells);
             else if (credentials.isSecure(user)) submitPassword();
-            else if (context.getPackageManager().hasSystemFeature("android.hardware.touchscreen")
-                    && view.isInTouchMode()) unlock();
+            else if (hasPhysicalLid() || (context.getPackageManager().hasSystemFeature("android.hardware.touchscreen")
+                    && view.isInTouchMode())) unlock();
             else armStar();
         });
         shell.renderLock(binding.getRoot());

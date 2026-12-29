@@ -89,9 +89,11 @@ public final class Shell {
         service = IStatusBarService.Stub.asInterface(ServiceManager.getService("statusbar"));
         activityManager = IActivityManager.Stub.asInterface(ServiceManager.getService("activity"));
         status = StatusWindowBinding.inflate(inflater);
+        status.strip.setFocusable(false);
+        status.strip.setDefaultFocusHighlightEnabled(false);
         window = new WindowManager.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight(),
                 TYPE_STATUS_BAR, WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.OPAQUE);
+                | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
         window.gravity = Gravity.TOP;
         window.setTitle("StatusBar");
         windows.addView(status.getRoot(), window);
@@ -250,6 +252,10 @@ public final class Shell {
         status.body.removeAllViews();
         status.body.setVisibility(view == null ? View.GONE : View.VISIBLE);
         if (view != null) status.body.addView(view);
+        if (view == null) status.getRoot().setBackgroundColor(0);
+        else if (lock) status.getRoot().setBackgroundResource(org.argon.keypad.common.R.drawable.keypad_hero_bg);
+        else status.getRoot().setBackgroundResource(org.argon.keypad.common.R.color.keypad_background);
+        status.strip.setBackgroundColor(0);
         window.height = view == null ? stripHeight() : ViewGroup.LayoutParams.MATCH_PARENT;
         window.flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
         if (view == null) window.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;

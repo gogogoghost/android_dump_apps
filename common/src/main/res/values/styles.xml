@@ -1,14 +1,15 @@
 <resources>
     <style name="KeypadTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/keypad_background</item>
-        <item name="android:statusBarColor">@color/keypad_background</item>
-        <item name="android:navigationBarColor">@color/keypad_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/keypad_header</item>
         <item name="android:colorAccent">@color/keypad_accent</item>
         <item name="android:colorBackgroundFloating">@color/keypad_surface</item>
         <item name="android:textColorPrimary">@color/keypad_primary</item>
         <item name="android:textColorSecondary">@color/keypad_secondary</item>
         <item name="android:fontFamily">sans</item>
         <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:defaultFocusHighlightEnabled">false</item>
     </style>
     <style name="KeypadButton" parent="android:style/Widget.Material.Button.Borderless">
         <item name="android:background">@drawable/keypad_soft_focus</item>
@@ -22,19 +23,19 @@
     </style>
     <style name="KeypadSoftKey" parent="KeypadButton">
         <item name="android:focusable">false</item>
-        <item name="android:minHeight">34dp</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textColor">@color/keypad_secondary</item>
+        <item name="android:minHeight">32dp</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/keypad_softbar_text</item>
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
         <item name="android:includeFontPadding">false</item>
     </style>
     <style name="KeypadCompactTitle">
-        <item name="android:gravity">center</item>
+        <item name="android:gravity">center_vertical|start</item>
         <item name="android:minHeight">36dp</item>
-        <item name="android:paddingStart">10dp</item>
-        <item name="android:paddingEnd">10dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
         <item name="android:background">@drawable/keypad_header_bar</item>
         <item name="android:textColor">@color/keypad_primary</item>
         <item name="android:textSize">17sp</item>

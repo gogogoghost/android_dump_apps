@@ -3,27 +3,72 @@
     android:background="@drawable/keypad_hero_bg" android:orientation="vertical">
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:orientation="vertical" android:gravity="center" android:paddingHorizontal="14dp">
+        <ImageView android:layout_width="46dp" android:layout_height="46dp"
+            android:src="@drawable/ic_orange_citrus" android:importantForAccessibility="no" />
         <TextClock android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center" android:textSize="48sp" android:textColor="@color/keypad_primary"
-            android:fontFamily="sans-serif-medium" android:letterSpacing="-0.02"
+            android:layout_marginTop="10dp" android:gravity="center" android:textSize="48sp"
+            android:textColor="@color/keypad_primary" android:fontFamily="sans-serif-light"
             android:includeFontPadding="false" android:maxLines="1" android:autoSizeTextType="uniform"
             android:autoSizeMinTextSize="32sp" android:autoSizeMaxTextSize="48sp" android:autoSizeStepGranularity="1sp" />
         <TextClock android:id="@+id/date" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" android:paddingHorizontal="12dp" android:paddingVertical="3dp"
-            android:background="@drawable/keypad_pill"
-            android:textSize="13sp" android:textColor="@color/keypad_secondary" />
+            android:layout_marginTop="4dp" android:textSize="13sp" android:textColor="@color/keypad_secondary" />
         <Button android:id="@+id/events" style="@style/KeypadButton" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:minHeight="34dp" android:layout_marginTop="20dp"
+            android:layout_height="wrap_content" android:minHeight="32dp" android:layout_marginTop="14dp"
             android:paddingHorizontal="14dp" android:focusable="false"
-            android:background="@drawable/launcher_tile" android:drawableStart="@drawable/icon_events"
-            android:drawablePadding="6dp" android:textSize="13sp" android:fontFamily="sans-serif-medium"
+            android:background="@drawable/keypad_pill" android:drawableStart="@drawable/icon_events"
+            android:drawablePadding="6dp" android:textSize="12sp" android:fontFamily="sans-serif-medium"
             android:textColor="@color/keypad_accent" android:text="@string/events" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Orange OS" android:textColor="@color/keypad_muted" android:textSize="11sp"
+                android:fontFamily="sans-serif-medium" />
+            <View android:layout_width="5dp" android:layout_height="5dp"
+                android:layout_marginHorizontal="6dp" android:background="@drawable/keypad_dot_orange" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Ready" android:textColor="@color/keypad_muted" android:textSize="11sp" />
+        </LinearLayout>
     </LinearLayout>
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginHorizontal="8dp" android:layout_marginBottom="6dp"
-        android:paddingVertical="4dp" android:gravity="center"
-        android:background="@drawable/keypad_pill"
-        android:text="@string/shortcut_bar" android:textColor="@color/keypad_muted"
-        android:textSize="10sp" android:maxLines="1" android:ellipsize="end" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="26dp"
+        android:layout_marginHorizontal="6dp" android:layout_marginBottom="6dp"
+        android:paddingHorizontal="6dp" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/keypad_pill">
+        <LinearLayout android:id="@+id/shortcut_up" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:gravity="center" android:orientation="horizontal"
+            android:focusable="false" android:defaultFocusHighlightEnabled="false">
+            <ImageView android:layout_width="9dp" android:layout_height="9dp"
+                android:src="@drawable/arrow_up" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="2dp" android:text="@string/events"
+                android:textColor="@color/keypad_secondary" android:textSize="10sp" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/shortcut_left" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:gravity="center" android:orientation="horizontal"
+            android:focusable="false" android:defaultFocusHighlightEnabled="false">
+            <ImageView android:layout_width="9dp" android:layout_height="9dp"
+                android:src="@drawable/arrow_left" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="2dp" android:text="@string/sms"
+                android:textColor="@color/keypad_secondary" android:textSize="10sp" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/shortcut_right" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:gravity="center" android:orientation="horizontal"
+            android:focusable="false" android:defaultFocusHighlightEnabled="false">
+            <ImageView android:layout_width="9dp" android:layout_height="9dp"
+                android:src="@drawable/arrow_right" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="2dp" android:text="@string/clock"
+                android:textColor="@color/keypad_secondary" android:textSize="10sp" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/shortcut_down" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1.15" android:gravity="center" android:orientation="horizontal"
+            android:focusable="false" android:defaultFocusHighlightEnabled="false">
+            <ImageView android:layout_width="9dp" android:layout_height="9dp"
+                android:src="@drawable/arrow_down" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="2dp" android:text="@string/contacts"
+                android:textColor="@color/keypad_secondary" android:textSize="10sp" android:maxLines="1" />
+        </LinearLayout>
+    </LinearLayout>
     <include android:id="@+id/actions" layout="@layout/keypad_actions" />
 </LinearLayout>

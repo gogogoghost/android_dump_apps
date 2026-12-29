@@ -6,7 +6,6 @@
         <shape><corners android:radius="8dp" /><solid android:color="@color/keypad_accent" /></shape>
     </item>
     <item>
-        <shape><corners android:radius="8dp" /><solid android:color="@color/keypad_accent_soft" />
-            <stroke android:color="#23545E" android:width="1dp" /></shape>
+        <shape><corners android:radius="8dp" /><solid android:color="#2E1E12" /></shape>
     </item>
 </selector>

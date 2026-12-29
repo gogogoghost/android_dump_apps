@@ -70,8 +70,13 @@ public final class MainActivity extends MenuActivity {
         else if (page == R.string.about) rows = about();
         else {
             WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
-            String netSummary = wifi == null ? null : getString(R.string.wifi_state,
+            BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+            String wifiPart = wifi == null ? null : getString(R.string.wifi_state,
                     getText(wifi.isWifiEnabled() ? R.string.enabled : R.string.disabled));
+            String btPart = bt == null ? null : getText(R.string.bluetooth) + " · "
+                    + getText(bt.isEnabled() ? R.string.enabled : R.string.disabled);
+            String netSummary = wifiPart != null && btPart != null ? wifiPart + "  " + btPart
+                    : wifiPart != null ? wifiPart : btPart;
             int br = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 127);
             AudioManager audio = getSystemService(AudioManager.class);
             String sndSummary = audio == null ? null : getString(R.string.volume_level,
@@ -201,6 +206,7 @@ public final class MainActivity extends MenuActivity {
 
     private List<Item> about() {
         List<Item> rows = new ArrayList<>();
+        rows.add(new Item(keypad_ic_info, "OS", "OrangeOS", null));
         rows.add(new Item(keypad_ic_info, getText(R.string.device_model), Build.MANUFACTURER + " " + Build.MODEL, null));
         rows.add(new Item(keypad_ic_apps, getText(R.string.platform), Build.VERSION.RELEASE, null));
         rows.add(new Item(keypad_ic_info, getText(R.string.build), Build.DISPLAY, null));

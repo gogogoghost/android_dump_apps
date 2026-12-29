@@ -6,6 +6,8 @@
     <string name="clear">Clear</string>
     <string name="unlock">Unlock</string>
     <string name="keypad_locked">Keypad locked</string>
+    <string name="slide_to_unlock">Slide open to unlock</string>
+    <string name="flip_to_unlock">Flip open to unlock</string>
     <string name="press_star">Press * to unlock</string>
     <string name="enter_pin">Enter PIN</string>
     <string name="enter_password">Enter password</string>

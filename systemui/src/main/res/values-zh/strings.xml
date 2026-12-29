@@ -6,6 +6,8 @@
     <string name="clear">清除</string>
     <string name="unlock">解锁</string>
     <string name="keypad_locked">键盘已锁定</string>
+    <string name="slide_to_unlock">滑开解锁</string>
+    <string name="flip_to_unlock">翻盖解锁</string>
     <string name="press_star">按 * 解锁</string>
     <string name="enter_pin">输入 PIN</string>
     <string name="enter_password">输入密码</string>

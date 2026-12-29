@@ -1,15 +1,23 @@
 <resources>
-    <color name="keypad_background">#0E1117</color>
-    <color name="keypad_header">#141923</color>
-    <color name="keypad_surface">#1A2130</color>
-    <color name="keypad_surface_alt">#222B3D</color>
-    <color name="keypad_border">#2A3548</color>
-    <color name="keypad_primary">#F8FAFC</color>
-    <color name="keypad_secondary">#94A3B8</color>
-    <color name="keypad_muted">#64748B</color>
-    <color name="keypad_accent">#2DD4BF</color>
-    <color name="keypad_accent_soft">#16363D</color>
-    <color name="keypad_accent_text">#0B1215</color>
+    <color name="keypad_background">#0D1016</color>
+    <color name="keypad_header">#0D1016</color>
+    <color name="keypad_surface">#1A1F28</color>
+    <color name="keypad_surface_alt">#242A35</color>
+    <color name="keypad_border">#232833</color>
+    <color name="keypad_primary">#F7F7F7</color>
+    <color name="keypad_secondary">#C7CBD2</color>
+    <color name="keypad_muted">#8D95A3</color>
+    <color name="keypad_accent">#FF7A00</color>
+    <color name="keypad_accent_border">#FF8A1F</color>
+    <color name="keypad_accent_soft">#362214</color>
+    <color name="keypad_accent_text">#11141A</color>
+    <color name="keypad_op_bg">#2E1E12</color>
+    <color name="keypad_op_border">#5A3618</color>
+    <color name="keypad_softbar_bg">#11141B</color>
+    <color name="keypad_softbar_top">#1C2029</color>
+    <color name="keypad_softbar_text">#C7CBD2</color>
+    <color name="keypad_softbar_primary">#FF8A1F</color>
     <color name="keypad_call">#22C55E</color>
-    <color name="keypad_danger">#F87171</color>
+    <color name="keypad_call_dark">#22C55E</color>
+    <color name="keypad_danger">#DC5A45</color>
 </resources>

@@ -8,11 +8,11 @@ import android.util.AttributeSet;
 import android.view.View;
 
 public final class StatusGlyph extends View {
-    private static final int WHITE = 0xFFF2FBF5;
-    private static final int MUTED = 0xFF708B7C;
-    private static final int MINT = 0xFFBFF2D1;
-    private static final int LOW_BATTERY = 0xFFFFAF9C;
-    private static final int STRIP = 0xFF263B31;
+    private static final int WHITE = 0xFFF7F7F7;
+    private static final int MUTED = 0xFF646C7A;
+    private static final int CHARGING = 0xFF22C55E;
+    private static final int LOW_BATTERY = 0xFFDC5A45;
+    private static final int STRIP = 0xFF0D1016;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path bolt = new Path();
     private boolean battery;
@@ -77,7 +77,7 @@ public final class StatusGlyph extends View {
         canvas.drawRoundRect(1.1f, 3.7f, 21f, 14.3f, 2f, 2f, paint);
         paint.setStyle(Paint.Style.FILL);
         canvas.drawRoundRect(22f, 6.7f, 23.6f, 11.3f, 0.7f, 0.7f, paint);
-        paint.setColor(charging ? MINT : level <= 15 ? LOW_BATTERY : WHITE);
+        paint.setColor(charging ? CHARGING : level <= 15 ? LOW_BATTERY : WHITE);
         if (level > 0) canvas.drawRoundRect(3.3f, 5.9f, 3.3f + 15.5f * level / 100f, 12.1f, 0.7f, 0.7f, paint);
         if (charging) {
             paint.setColor(STRIP);

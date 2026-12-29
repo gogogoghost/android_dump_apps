@@ -91,7 +91,7 @@ public final class MainActivity extends KeyActivity {
         softKeys(org.argon.keypad.common.R.string.keypad_options, this::phoneOptions,
                 R.string.call, hasNumber ? this::call : null,
                 hasNumber ? R.string.erase : org.argon.keypad.common.R.string.keypad_back, this::back);
-        binding.actions.center.setTextColor(getColor(org.argon.keypad.common.R.color.keypad_call));
+        binding.actions.center.setTextColor(getColor(org.argon.keypad.common.R.color.keypad_call_dark));
     }
 
     private void phoneOptions() {
