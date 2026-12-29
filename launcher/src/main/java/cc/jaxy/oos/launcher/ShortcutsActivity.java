@@ -142,8 +142,8 @@ public final class ShortcutsActivity extends MenuActivity {
 
     private int iconForSlot(HomeShortcuts.Slot slot) {
         switch (slot) {
-            case SOFT_LEFT: return cc.jaxy.oos.common.R.drawable.keypad_ic_previous;
-            case SOFT_RIGHT: return cc.jaxy.oos.common.R.drawable.keypad_ic_next;
+            case SOFT_LEFT: return R.drawable.ic_softkey_left;
+            case SOFT_RIGHT: return R.drawable.ic_softkey_right;
             case DPAD_UP: return R.drawable.arrow_up;
             case DPAD_DOWN: return R.drawable.arrow_down;
             case DPAD_LEFT: return R.drawable.arrow_left;

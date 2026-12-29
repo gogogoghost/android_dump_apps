@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Miniature screen frame -->
+    <path android:strokeColor="@color/keypad_accent" android:strokeAlpha="0.45" android:strokeWidth="1.6"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M4.5,2.5h15a1.5,1.5 0,0 1,1.5 1.5v8a1.5,1.5 0,0 1,-1.5 1.5h-15A1.5,1.5 0,0 1,3 12V4a1.5,1.5 0,0 1,1.5 -1.5z" />
+    <!-- On-screen right softkey label bar -->
+    <path android:strokeColor="@color/keypad_accent" android:strokeAlpha="0.9" android:strokeWidth="1.7"
+        android:strokeLineCap="round" android:pathData="M14.3,10.6h4.2" />
+    <!-- Dimmed physical left softkey -->
+    <path android:fillColor="@color/keypad_accent" android:fillAlpha="0.26"
+        android:pathData="M4.3,16.4h4.9a1.8,1.8 0,0 1,1.8 1.8v1.4a1.8,1.8 0,0 1,-1.8 1.8H4.3a1.8,1.8 0,0 1,-1.8 -1.8v-1.4a1.8,1.8 0,0 1,1.8 -1.8z" />
+    <!-- Highlighted physical right softkey -->
+    <path android:fillColor="@color/keypad_accent"
+        android:pathData="M14.8,16.4h4.9a1.8,1.8 0,0 1,1.8 1.8v1.4a1.8,1.8 0,0 1,-1.8 1.8h-4.9a1.8,1.8 0,0 1,-1.8 -1.8v-1.4a1.8,1.8 0,0 1,1.8 -1.8z" />
+</vector>

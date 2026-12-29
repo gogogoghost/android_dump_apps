@@ -13,8 +13,8 @@
     <string name="settings">Settings</string>
     <string name="lock">Lock keypad</string>
     <string name="home_shortcuts">Home shortcuts</string>
-    <string name="shortcut_soft_left">Left key</string>
-    <string name="shortcut_soft_right">Right key</string>
+    <string name="shortcut_soft_left">Left soft key</string>
+    <string name="shortcut_soft_right">Right soft key</string>
     <string name="shortcut_dpad_up">Up key</string>
     <string name="shortcut_dpad_down">Down key</string>
     <string name="shortcut_dpad_left">Left arrow</string>
