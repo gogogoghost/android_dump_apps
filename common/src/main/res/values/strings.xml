@@ -12,4 +12,9 @@
     <string name="keypad_options">Options</string>
     <string name="keypad_select">Select</string>
     <string name="keypad_toggle">Toggle</string>
+    <string name="keypad_open">Open</string>
+    <string name="keypad_uninstall">Uninstall</string>
+    <string name="keypad_user_app">User app</string>
+    <string name="keypad_system_app">System app</string>
+    <string name="keypad_info_body">Package: %1$s\nSize: %2$s\nPermissions: %3$d</string>
 </resources>

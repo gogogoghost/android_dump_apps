@@ -3,8 +3,13 @@ package org.argon.keypad.common;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.net.Uri;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
@@ -15,10 +20,13 @@ import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.SeekBar;
+import java.io.File;
+import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 import org.argon.keypad.common.databinding.KeypadActionsBinding;
+import org.argon.keypad.common.databinding.KeypadAppInfoBinding;
 import org.argon.keypad.common.databinding.KeypadConfirmBinding;
 import org.argon.keypad.common.databinding.KeypadInputBinding;
 import org.argon.keypad.common.databinding.KeypadOptionBinding;
@@ -215,6 +223,68 @@ public final class KeypadDialogs {
         });
         presentSheet(dialog, 0);
         sheet.seek.requestFocus();
+        return dialog;
+    }
+
+    public static Dialog showAppInfo(Context context, LayoutInflater inflater, String pkg) {
+        PackageManager pm = context.getPackageManager();
+        PackageInfo info;
+        try {
+            info = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS);
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+        ApplicationInfo ai = info.applicationInfo;
+        boolean removable = (ai.flags & ApplicationInfo.FLAG_SYSTEM) == 0;
+        String version = info.versionName == null ? "0" : info.versionName;
+        String typeLabel = context.getString(removable ? R.string.keypad_user_app : R.string.keypad_system_app);
+        long sizeBytes = ai.sourceDir == null ? 0 : new File(ai.sourceDir).length();
+        String sizeText = sizeBytes < 1024 * 1024
+                ? String.format(Locale.US, "%.1f KB", sizeBytes / 1024.0)
+                : String.format(Locale.US, "%.1f MB", sizeBytes / (1024.0 * 1024));
+        int permCount = info.requestedPermissions == null ? 0 : info.requestedPermissions.length;
+
+        Dialog dialog = new SheetDialog(context);
+        KeypadAppInfoBinding sheet = KeypadAppInfoBinding.inflate(inflater);
+        dialog.setContentView(sheet.getRoot());
+        sheet.icon.setImageDrawable(ai.loadIcon(pm));
+        sheet.label.setText(ai.loadLabel(pm));
+        sheet.meta.setText("v" + version + " · " + typeLabel);
+        sheet.details.setText(context.getString(R.string.keypad_info_body, pkg, sizeText, permCount));
+
+        Intent launch = pm.getLaunchIntentForPackage(pkg);
+        Runnable leftAction = removable ? () -> {
+            dialog.dismiss();
+            Intent del = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg));
+            Intent preferred = new Intent(del).setPackage("org.argon.keypad.installer");
+            context.startActivity(preferred.resolveActivity(pm) != null ? preferred : del);
+        } : null;
+        Runnable centerAction = launch != null ? () -> {
+            dialog.dismiss();
+            context.startActivity(launch);
+        } : null;
+        bindSoftKeys(sheet.actions,
+                removable ? context.getText(R.string.keypad_uninstall) : null, leftAction,
+                launch != null ? context.getText(R.string.keypad_open) : null, centerAction,
+                context.getText(R.string.keypad_back), dialog::dismiss);
+        if (removable) sheet.actions.left.setTextColor(context.getColor(R.color.keypad_danger));
+        dialog.setOnKeyListener((window, key, event) -> {
+            if (key == KeyEvent.KEYCODE_SOFT_RIGHT || key == KeyEvent.KEYCODE_F2 || key == KeyEvent.KEYCODE_BACK) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) dialog.dismiss();
+                return true;
+            }
+            if ((key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER) && centerAction != null) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) centerAction.run();
+                return true;
+            }
+            if ((key == KeyEvent.KEYCODE_MENU || key == KeyEvent.KEYCODE_F1 || key == KeyEvent.KEYCODE_SOFT_LEFT)
+                    && leftAction != null) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) leftAction.run();
+                return true;
+            }
+            return false;
+        });
+        presentSheet(dialog, 0);
         return dialog;
     }
 

@@ -12,4 +12,9 @@
     <string name="keypad_options">选项</string>
     <string name="keypad_select">选择</string>
     <string name="keypad_toggle">切换</string>
+    <string name="keypad_open">打开</string>
+    <string name="keypad_uninstall">卸载</string>
+    <string name="keypad_user_app">用户应用</string>
+    <string name="keypad_system_app">系统应用</string>
+    <string name="keypad_info_body">包名：%1$s\n体积：%2$s\n权限：%3$d 项</string>
 </resources>

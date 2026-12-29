@@ -569,7 +569,7 @@ public final class MainActivity extends MenuActivity {
             });
         }
         labels.add(getText(R.string.app_info));
-        actions.add(() -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg))));
+        actions.add(() -> appInfo(pkg));
         options(label, labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
     }
 

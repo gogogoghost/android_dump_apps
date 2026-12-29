@@ -203,8 +203,7 @@ public final class MainActivity extends KeyActivity {
             actions.add(() -> confirmUninstall(pkg, appLabel));
         }
         labels.add(getText(R.string.app_info));
-        actions.add(() -> open(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.parse("package:" + pkg))));
+        actions.add(() -> appInfo(pkg));
         options(appLabel, labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
     }
 

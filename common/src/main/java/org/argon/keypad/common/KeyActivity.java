@@ -108,6 +108,10 @@ public abstract class KeyActivity extends Activity {
                 formatter, onPreview, onConfirm, onCancel);
     }
 
+    protected final void appInfo(String pkg) {
+        KeypadDialogs.showAppInfo(this, getLayoutInflater(), pkg);
+    }
+
     protected final void options(int title, int[] labels, Runnable... commands) {
         CharSequence[] items = new CharSequence[labels.length];
         for (int i = 0; i < labels.length; i++) items[i] = getText(labels[i]);
