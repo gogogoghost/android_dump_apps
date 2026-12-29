@@ -124,6 +124,10 @@ public final class ShortcutsActivity extends MenuActivity {
     }
 
     private void pickTarget(HomeShortcuts.Slot slot, String target) {
+        if (!HomeShortcuts.canChangeSlot(this, slot, target)) {
+            notice(R.string.shortcut_keep_options);
+            return;
+        }
         HomeShortcuts.set(this, slot, target);
         notice(R.string.shortcut_saved);
         editingSlot = null;

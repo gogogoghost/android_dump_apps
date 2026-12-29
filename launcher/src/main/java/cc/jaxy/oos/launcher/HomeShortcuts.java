@@ -73,6 +73,20 @@ final class HomeShortcuts {
         return false;
     }
 
+    static int countTarget(Context context, String target) {
+        int count = 0;
+        for (Slot slot : Slot.values()) {
+            if (target.equals(get(context, slot))) count++;
+        }
+        return count;
+    }
+
+    static boolean canChangeSlot(Context context, Slot slot, String newTarget) {
+        if (ACTION_OPTIONS.equals(newTarget)) return true;
+        if (!ACTION_OPTIONS.equals(get(context, slot))) return true;
+        return countTarget(context, ACTION_OPTIONS) > 1;
+    }
+
     static boolean isNone(String target) {
         return target == null || target.isEmpty() || ACTION_NONE.equals(target);
     }

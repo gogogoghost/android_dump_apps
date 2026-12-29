@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
@@ -56,6 +58,8 @@ public final class MainActivity extends KeyActivity {
     private boolean torchOn;
     private String torchCameraId;
     private CameraManager.TorchCallback torchCallback;
+    private Bitmap wallpaperBitmap;
+    private int loadedWallpaperVersion = -1;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -68,6 +72,10 @@ public final class MainActivity extends KeyActivity {
     @Override protected void onDestroy() {
         CameraManager cm = getSystemService(CameraManager.class);
         if (cm != null && torchCallback != null) cm.unregisterTorchCallback(torchCallback);
+        if (wallpaperBitmap != null) {
+            wallpaperBitmap.recycle();
+            wallpaperBitmap = null;
+        }
         super.onDestroy();
     }
 
@@ -142,7 +150,10 @@ public final class MainActivity extends KeyActivity {
     @Override protected void onResume() {
         super.onResume();
         updateDate();
-        if (standby != null) applyStandbyShortcuts();
+        if (standby != null) {
+            applyStandbyPreferences();
+            applyStandbyShortcuts();
+        }
         if (grid != null && movingIndex < 0) refreshGrid();
     }
 
@@ -156,6 +167,8 @@ public final class MainActivity extends KeyActivity {
         grid = null;
         movingIndex = -1;
         moveBackup = null;
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         standby = StandbyBinding.inflate(getLayoutInflater());
         bindActions(standby.actions);
         standby.actions.getRoot().setBackgroundColor(0);
@@ -164,8 +177,48 @@ public final class MainActivity extends KeyActivity {
         standby.shortcutLeft.setOnClickListener(view -> runShortcut(HomeShortcuts.Slot.DPAD_LEFT));
         standby.shortcutRight.setOnClickListener(view -> runShortcut(HomeShortcuts.Slot.DPAD_RIGHT));
         standby.shortcutDown.setOnClickListener(view -> runShortcut(HomeShortcuts.Slot.DPAD_DOWN));
+        applyStandbyPreferences();
         applyStandbyShortcuts();
         updateDate();
+    }
+
+    private void applyStandbyPreferences() {
+        if (standby == null) return;
+        standby.logo.setVisibility(LauncherPrefs.showLogo(this) ? View.VISIBLE : View.GONE);
+        int version = LauncherPrefs.wallpaperVersion(this);
+        String mode = LauncherPrefs.wallpaperMode(this);
+        if (LauncherPrefs.MODE_IMAGE.equals(mode)) {
+            if (wallpaperBitmap == null || loadedWallpaperVersion != version) {
+                if (wallpaperBitmap != null) {
+                    wallpaperBitmap.recycle();
+                    wallpaperBitmap = null;
+                }
+                wallpaperBitmap = LauncherPrefs.loadImageWallpaper(this);
+                loadedWallpaperVersion = version;
+            }
+            if (wallpaperBitmap != null) {
+                standby.getRoot().setBackgroundColor(Color.BLACK);
+                standby.wallpaperImage.setImageBitmap(wallpaperBitmap);
+                standby.wallpaperImage.setVisibility(View.VISIBLE);
+                int dim = LauncherPrefs.wallpaperDim(this);
+                if (dim > 0) {
+                    standby.wallpaperScrim.setBackgroundColor(Color.argb(dim, 0, 0, 0));
+                    standby.wallpaperScrim.setVisibility(View.VISIBLE);
+                } else {
+                    standby.wallpaperScrim.setVisibility(View.GONE);
+                }
+                return;
+            }
+        }
+        if (wallpaperBitmap != null) {
+            standby.wallpaperImage.setImageDrawable(null);
+            wallpaperBitmap.recycle();
+            wallpaperBitmap = null;
+        }
+        loadedWallpaperVersion = version;
+        standby.wallpaperImage.setVisibility(View.GONE);
+        standby.wallpaperScrim.setVisibility(View.GONE);
+        standby.getRoot().setBackgroundColor(LauncherPrefs.wallpaperColor(this));
     }
 
     private void applyStandbyShortcuts() {
@@ -187,7 +240,8 @@ public final class MainActivity extends KeyActivity {
         anyDpad |= bindDpadHint(standby.shortcutLeft, standby.shortcutLeftLabel, HomeShortcuts.Slot.DPAD_LEFT);
         anyDpad |= bindDpadHint(standby.shortcutRight, standby.shortcutRightLabel, HomeShortcuts.Slot.DPAD_RIGHT);
         anyDpad |= bindDpadHint(standby.shortcutDown, standby.shortcutDownLabel, HomeShortcuts.Slot.DPAD_DOWN);
-        standby.shortcutBar.setVisibility(anyDpad ? View.VISIBLE : View.GONE);
+        boolean showBar = anyDpad && LauncherPrefs.showShortcutBar(this);
+        standby.shortcutBar.setVisibility(showBar ? View.VISIBLE : View.GONE);
     }
 
     private boolean bindDpadHint(View container, android.widget.TextView labelView, HomeShortcuts.Slot slot) {
@@ -249,6 +303,7 @@ public final class MainActivity extends KeyActivity {
         standby = null;
         movingIndex = -1;
         moveBackup = null;
+        getWindow().getDecorView().setSystemUiVisibility(0);
         grid = AppGridBinding.inflate(getLayoutInflater());
         bindActions(grid.actions);
         setContentView(grid.getRoot());
@@ -430,25 +485,7 @@ public final class MainActivity extends KeyActivity {
     }
 
     private void showOptions() {
-        List<CharSequence> labels = new ArrayList<>();
-        List<Runnable> actions = new ArrayList<>();
-        labels.add(getText(R.string.notifications));
-        actions.add(this::openEvents);
-        if (torchAvailable()) {
-            labels.add(getText(torchOn ? R.string.flashlight_on : R.string.flashlight_off));
-            actions.add(this::toggleTorch);
-        }
-        labels.add(getText(R.string.home_shortcuts));
-        actions.add(this::openShortcuts);
-        labels.add(getText(R.string.settings));
-        actions.add(() -> suiteApp("settings"));
-        labels.add(getText(R.string.lock));
-        actions.add(this::lockKeypad);
-        options(R.string.options, labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
-    }
-
-    private void openShortcuts() {
-        open(new Intent(this, ShortcutsActivity.class));
+        open(new Intent(this, OptionsActivity.class));
     }
 
     private void openEvents() {
@@ -583,8 +620,9 @@ public final class MainActivity extends KeyActivity {
                 tile.getRoot().setBackgroundResource(R.drawable.launcher_tile);
             }
             tile.label.setText(app.loadLabel(getPackageManager()));
-            tile.slot.setText(position < 9 ? Integer.toString(position + 1) : "");
-            tile.slot.setVisibility(position < 9 ? View.VISIBLE : View.GONE);
+            boolean showNum = position < 9 && LauncherPrefs.showAppNumbers(MainActivity.this);
+            tile.slot.setText(showNum ? Integer.toString(position + 1) : "");
+            tile.slot.setVisibility(showNum ? View.VISIBLE : View.GONE);
             return tile.getRoot();
         }
     }
