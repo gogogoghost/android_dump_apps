@@ -38,12 +38,12 @@ public final class MainActivity extends KeyActivity {
     private static final String KEY_ORDER = "app_order";
     private static final File SYSFS_TORCH = new File("/sys/class/leds/flashlight/brightness");
     private static final int GRID_COLS = 3;
-    private static final List<String> DEFAULT_ORDER = Arrays.asList("phone", "contacts", "messages", "calendar",
-            "clock", "calculator", "files", "camera", "settings");
+    private static final List<String> DEFAULT_ORDER = Arrays.asList("phone", "contacts", "messages", "browser",
+            "calendar", "clock", "calculator", "files", "camera", "settings");
     private static final int[] ICONS = {R.drawable.icon_phone, R.drawable.icon_contacts, R.drawable.icon_messages,
-            R.drawable.icon_calendar, R.drawable.icon_clock, R.drawable.icon_calculator,
+            R.drawable.icon_browser, R.drawable.icon_calendar, R.drawable.icon_clock, R.drawable.icon_calculator,
             R.drawable.icon_files, R.drawable.icon_camera, R.drawable.icon_settings};
-    private static final int[] ACCENTS = {0xFF21A366, 0xFF805AD5, 0xFF2777D3,
+    private static final int[] ACCENTS = {0xFF21A366, 0xFF805AD5, 0xFF2777D3, 0xFF0EA5E9,
             0xFFEA580C, 0xFFD97706, 0xFF1597A5, 0xFF4F46E5, 0xFFDC5A45, 0xFF68727D};
     private StandbyBinding standby;
     private AppGridBinding grid;

@@ -37,6 +37,7 @@ $(eval $(call dumb-app-apk,KeypadClock,clock,testkey,))
 $(eval $(call dumb-app-apk,KeypadCalculator,calculator,testkey,))
 $(eval $(call dumb-app-apk,KeypadFiles,files,testkey,))
 $(eval $(call dumb-app-apk,KeypadCamera,camera,testkey,))
+$(eval $(call dumb-app-apk,KeypadBrowser,browser,testkey,))
 $(eval $(call dumb-app-apk,KeypadIME,ime,testkey,))
 
 ifeq ($(ANDROID_DUMB_APPS_INCLUDE_SYSTEMUI),true)

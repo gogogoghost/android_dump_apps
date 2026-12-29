@@ -1,0 +1,99 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="#0D1016">
+
+    <!-- Compact OrangeOS Top Bar: URL/Title + Mode badge -->
+    <LinearLayout android:id="@+id/top_bar" android:layout_width="match_parent"
+        android:layout_height="30dp" android:orientation="horizontal"
+        android:gravity="center_vertical" android:paddingHorizontal="6dp"
+        android:background="#12161F">
+        <TextView android:id="@+id/mode_pill" android:layout_width="wrap_content"
+            android:layout_height="18dp" android:gravity="center"
+            android:paddingHorizontal="5dp" android:background="@drawable/browser_pill"
+            android:text="@string/mode_cursor" android:textColor="@color/keypad_accent_text"
+            android:textSize="11sp" android:fontFamily="sans-serif-medium" />
+        <TextView android:id="@+id/title_bar" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="6dp" android:maxLines="1" android:ellipsize="end"
+            android:text="@string/app_name" android:textColor="@color/keypad_primary"
+            android:textSize="13sp" android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+
+    <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="2dp"
+        android:max="100" android:progressTint="@color/keypad_accent"
+        android:progressBackgroundTint="#1F2430" android:visibility="invisible" />
+
+    <!-- Main Content Stack: Start Page / WebView + Virtual Cursor / Fast Reader -->
+    <FrameLayout android:id="@+id/content_frame" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1">
+
+        <!-- 1. Start / Home Page (Zero WebView memory overhead!) -->
+        <LinearLayout android:id="@+id/home_view" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:orientation="vertical"
+            android:paddingHorizontal="8dp" android:paddingTop="8dp">
+            <cc.jaxy.oos.common.KeypadEditText android:id="@+id/url_input"
+                android:layout_width="match_parent" android:layout_height="34dp"
+                android:background="@drawable/keypad_entry" android:paddingHorizontal="8dp"
+                android:singleLine="true" android:imeOptions="actionGo"
+                android:inputType="textUri" android:hint="@string/url_hint"
+                android:textColor="@color/keypad_primary"
+                android:textColorHint="@color/keypad_muted" android:textSize="13.5sp" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:layout_marginBottom="4dp"
+                android:text="@string/home_title" android:textColor="@color/keypad_muted"
+                android:textSize="12sp" android:fontFamily="sans-serif-medium" />
+            <ListView android:id="@+id/bookmark_list" android:layout_width="match_parent"
+                android:layout_height="0dp" android:layout_weight="1"
+                android:divider="@null" android:dividerHeight="2dp"
+                android:listSelector="@drawable/keypad_focus" />
+        </LinearLayout>
+
+        <!-- 2. WebView Container (lazy-created on first page load) -->
+        <FrameLayout android:id="@+id/web_container" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:visibility="gone" />
+
+        <!-- Virtual Cursor Overlay -->
+        <cc.jaxy.oos.browser.CursorOverlayView android:id="@+id/cursor_overlay"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <!-- 3. Fast Native Reader View (~15 MB RAM!) -->
+        <ScrollView android:id="@+id/reader_scroll" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:background="#0D1016"
+            android:paddingHorizontal="10dp" android:paddingVertical="8dp"
+            android:visibility="gone">
+            <LinearLayout android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:id="@+id/reader_title" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textColor="@color/keypad_accent"
+                    android:textSize="16sp" android:fontFamily="sans-serif-medium"
+                    android:paddingBottom="6dp" />
+                <TextView android:id="@+id/reader_body" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textColor="@color/keypad_primary"
+                    android:textSize="14.5sp" android:lineSpacingMultiplier="1.28" />
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+
+    <!-- Flat OrangeOS Softkey Bar -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/keypad_soft_bar" android:paddingHorizontal="8dp">
+        <TextView android:id="@+id/soft_left" android:layout_width="0dp"
+            android:layout_height="match_parent" android:layout_weight="1"
+            android:gravity="start|center_vertical" android:text="@string/keypad_options"
+            android:textColor="@color/keypad_primary" android:textSize="13sp"
+            android:fontFamily="sans-serif-medium" />
+        <TextView android:id="@+id/soft_center" android:layout_width="0dp"
+            android:layout_height="match_parent" android:layout_weight="1"
+            android:gravity="center" android:text="@string/go"
+            android:textColor="@color/keypad_accent" android:textSize="13sp"
+            android:fontFamily="sans-serif-medium" />
+        <TextView android:id="@+id/soft_right" android:layout_width="0dp"
+            android:layout_height="match_parent" android:layout_weight="1"
+            android:gravity="end|center_vertical" android:text="@string/keypad_back"
+            android:textColor="@color/keypad_primary" android:textSize="13sp"
+            android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+</LinearLayout>

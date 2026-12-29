@@ -12,6 +12,7 @@ PRODUCT_PACKAGES += \
     KeypadCalculator \
     KeypadFiles \
     KeypadCamera \
+    KeypadBrowser \
     KeypadIME
 
 ifneq ($(ANDROID_DUMB_APPS_INCLUDE_SYSTEMUI),false)
