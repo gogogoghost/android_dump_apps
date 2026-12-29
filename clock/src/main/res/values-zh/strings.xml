@@ -17,4 +17,6 @@
     <string name="paused">已暂停</string>
     <string name="presets">预设</string>
     <string name="invalid_time">请输入有效的四位时间（时分）</string>
+    <string name="custom_timer">自定义分钟</string>
+    <string name="custom_minutes_hint">分钟数（1–999）</string>
 </resources>

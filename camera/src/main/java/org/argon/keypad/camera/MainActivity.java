@@ -22,6 +22,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
@@ -52,12 +53,17 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
     private int displayOrientation = 90;
     private int flashIndex;
     private int timerIndex;
+    private int zoomLevel;
+    private int maxZoom;
     private int selectedPictureWidth;
     private int selectedPictureHeight;
     private boolean surfaceReady;
+    private boolean resumed;
+    private boolean opening;
     private boolean capturing;
     private boolean countingDown;
-    private File lastPhoto;
+    private final List<File> galleryPhotos = new ArrayList<>();
+    private int galleryIndex;
     private MediaActionSound sound;
 
     @Override protected void onCreate(Bundle state) {
@@ -86,14 +92,15 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         if (binding != null && allowed(Manifest.permission.CAMERA, Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
-            binding.statusHint.setVisibility(View.GONE);
             binding.btnShutter.setEnabled(true);
-            if (surfaceReady) openCamera();
+            if (surfaceReady) openCameraAsync();
         }
     }
 
     @Override protected void onPause() {
+        resumed = false;
         cancelCountdown();
         closeCamera();
         super.onPause();
@@ -110,15 +117,16 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (binding != null && allowed(Manifest.permission.CAMERA, Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
-            binding.statusHint.setVisibility(View.GONE);
             binding.btnShutter.setEnabled(true);
-            if (surfaceReady) openCamera();
+            if (surfaceReady) openCameraAsync();
         }
     }
 
     @Override public void surfaceCreated(SurfaceHolder holder) {
         surfaceReady = true;
-        if (allowed(Manifest.permission.CAMERA, Manifest.permission.WRITE_EXTERNAL_STORAGE)) openCamera();
+        if (resumed && allowed(Manifest.permission.CAMERA, Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
+            openCameraAsync();
+        }
     }
 
     @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
@@ -130,11 +138,22 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
         closeCamera();
     }
 
-    private void openCamera() {
-        if (camera != null) return;
-        try {
-            cameraId = findBackCamera();
-            camera = Camera.open(cameraId);
+    private void openCameraAsync() {
+        if (camera != null || opening) return;
+        opening = true;
+        if (binding != null) {
+            binding.statusHint.setText(R.string.opening_camera);
+            binding.statusHint.setVisibility(View.VISIBLE);
+        }
+        int id = findBackCamera();
+        work(() -> Camera.open(id), opened -> {
+            opening = false;
+            if (!resumed || binding == null || !surfaceReady) {
+                try { opened.release(); } catch (RuntimeException ignored) { }
+                return;
+            }
+            cameraId = id;
+            camera = opened;
             Camera.CameraInfo info = new Camera.CameraInfo();
             Camera.getCameraInfo(cameraId, info);
             int rotation = getWindowManager().getDefaultDisplay().getRotation();
@@ -146,16 +165,17 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
                     : (info.orientation - degrees + 360) % 360;
             camera.setDisplayOrientation(displayOrientation);
             configureParameters();
-            if (binding != null) startPreview(binding.preview.getHolder());
+            binding.statusHint.setVisibility(View.GONE);
+            startPreview(binding.preview.getHolder());
             updateBadges();
-        } catch (RuntimeException exception) {
-            Log.e(TAG, "Failed to open camera", exception);
+        }, () -> {
+            opening = false;
             closeCamera();
             if (binding != null) {
                 binding.statusHint.setText(R.string.camera_error);
                 binding.statusHint.setVisibility(View.VISIBLE);
             }
-        }
+        });
     }
 
     private void configureParameters() {
@@ -189,12 +209,30 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
         if (supportedFlash != null && supportedFlash.contains(FLASH_MODES[flashIndex])) {
             params.setFlashMode(FLASH_MODES[flashIndex]);
         }
+        if (params.isZoomSupported()) {
+            maxZoom = params.getMaxZoom();
+            zoomLevel = Math.max(0, Math.min(zoomLevel, maxZoom));
+            params.setZoom(zoomLevel);
+        } else {
+            maxZoom = 0;
+            zoomLevel = 0;
+        }
         params.setJpegQuality(90);
         try {
             camera.setParameters(params);
         } catch (RuntimeException exception) {
             Log.w(TAG, "Could not apply all camera parameters", exception);
         }
+    }
+
+    private void adjustZoom(int delta) {
+        if (camera == null || maxZoom <= 0) return;
+        int step = Math.max(1, maxZoom / 6);
+        int next = Math.max(0, Math.min(maxZoom, zoomLevel + delta * step));
+        if (next == zoomLevel) return;
+        zoomLevel = next;
+        configureParameters();
+        updateBadges();
     }
 
     private void startPreview(SurfaceHolder holder) {
@@ -286,7 +324,6 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
                     new String[]{"image/jpeg"}, null);
             return file;
         }, file -> {
-            lastPhoto = file;
             capturing = false;
             Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show();
             if (binding != null) startPreview(binding.preview.getHolder());
@@ -301,7 +338,7 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
         if (binding == null) return;
         options(R.string.options,
                 new int[]{R.string.flash, R.string.resolution, R.string.timer, R.string.last_photo, R.string.open_files},
-                this::pickFlash, this::pickResolution, this::pickTimer, this::showLastPhoto, this::openGalleryFolder);
+                this::pickFlash, this::pickResolution, this::pickTimer, this::openPhotoGallery, this::openGalleryFolder);
     }
 
     private void pickFlash() {
@@ -355,19 +392,31 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
         options(R.string.timer, labels, timerIndex, actions);
     }
 
-    private void showLastPhoto() {
-        File target = lastPhoto != null && lastPhoto.isFile() ? lastPhoto : findLatestPhoto();
-        if (target == null) {
+    private void openPhotoGallery() {
+        galleryPhotos.clear();
+        galleryPhotos.addAll(listAllPhotos());
+        if (galleryPhotos.isEmpty()) {
             notice(R.string.no_photos);
             return;
         }
-        lastPhoto = target;
+        galleryIndex = 0;
         closeCamera();
         binding = null;
         previewBinding = PhotoPreviewBinding.inflate(getLayoutInflater());
         bindActions(previewBinding.actions);
         setContentView(previewBinding.getRoot());
-        previewBinding.title.setText(target.getName());
+        renderGalleryPhoto();
+    }
+
+    private void renderGalleryPhoto() {
+        if (previewBinding == null || galleryPhotos.isEmpty()) {
+            showCameraScreen();
+            return;
+        }
+        galleryIndex = Math.max(0, Math.min(galleryIndex, galleryPhotos.size() - 1));
+        File target = galleryPhotos.get(galleryIndex);
+        previewBinding.title.setText(getString(R.string.photo_index,
+                galleryIndex + 1, galleryPhotos.size(), target.getName()));
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(target.getAbsolutePath(), bounds);
@@ -376,13 +425,14 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inSampleSize = sample;
         Bitmap bmp = BitmapFactory.decodeFile(target.getAbsolutePath(), opts);
-        if (bmp != null) previewBinding.photo.setImageBitmap(bmp);
+        previewBinding.photo.setImageBitmap(bmp);
         softKeys(R.string.delete, () -> confirm(getText(R.string.delete),
                         getString(R.string.delete_confirm, target.getName()),
                         getText(R.string.delete), () -> {
                             target.delete();
-                            lastPhoto = findLatestPhoto();
-                            showCameraScreen();
+                            galleryPhotos.remove(galleryIndex);
+                            if (galleryPhotos.isEmpty()) showCameraScreen();
+                            else renderGalleryPhoto();
                         }, getText(org.argon.keypad.common.R.string.keypad_cancel), true),
                 0, null, R.string.back, this::showCameraScreen);
     }
@@ -393,23 +443,28 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
         else notice(org.argon.keypad.common.R.string.keypad_unavailable);
     }
 
-    private File findLatestPhoto() {
+    private List<File> listAllPhotos() {
         File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Camera");
         File[] files = dir.listFiles((d, name) -> {
             String lower = name.toLowerCase(Locale.US);
             return lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png");
         });
-        if (files == null || files.length == 0) return null;
-        File best = files[0];
-        for (File f : files) {
-            if (f.lastModified() > best.lastModified()) best = f;
+        List<File> list = new ArrayList<>();
+        if (files != null) {
+            Arrays.sort(files, Comparator.comparingLong(File::lastModified).reversed());
+            list.addAll(Arrays.asList(files));
         }
-        return best;
+        return list;
     }
 
     private void updateBadges() {
         if (binding == null) return;
-        binding.flashBadge.setText(getString(R.string.flash_label, getText(FLASH_LABELS[flashIndex])));
+        String flashText = getString(R.string.flash_label, getText(FLASH_LABELS[flashIndex]));
+        if (zoomLevel > 0 && maxZoom > 0) {
+            float ratio = 1.0f + (zoomLevel * 3.0f / maxZoom);
+            flashText += String.format(Locale.US, " · %.1fx", ratio);
+        }
+        binding.flashBadge.setText(flashText);
         if (selectedPictureWidth > 0) {
             binding.sizeBadge.setText(selectedPictureWidth + "×" + selectedPictureHeight);
             binding.sizeBadge.setVisibility(View.VISIBLE);
@@ -454,8 +509,18 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (previewBinding != null) return super.dispatchKeyEvent(event);
         int code = event.getKeyCode();
+        if (previewBinding != null) {
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled() && galleryPhotos.size() > 1) {
+                    galleryIndex = (galleryIndex + (code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : galleryPhotos.size() - 1))
+                            % galleryPhotos.size();
+                    renderGalleryPhoto();
+                }
+                return true;
+            }
+            return super.dispatchKeyEvent(event);
+        }
         if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
                 || code == KeyEvent.KEYCODE_CAMERA) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) triggerCapture();
@@ -470,7 +535,7 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
             return true;
         }
         if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
-            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) showLastPhoto();
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) openPhotoGallery();
             return true;
         }
         if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
@@ -478,6 +543,12 @@ public final class MainActivity extends KeyActivity implements SurfaceHolder.Cal
                 flashIndex = (flashIndex + 1) % FLASH_MODES.length;
                 configureParameters();
                 updateBadges();
+            }
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                adjustZoom(code == KeyEvent.KEYCODE_DPAD_UP ? 1 : -1);
             }
             return true;
         }

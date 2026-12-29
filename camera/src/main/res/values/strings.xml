@@ -22,4 +22,6 @@
     <string name="camera_error">Could not open camera</string>
     <string name="permission_hint">Allow camera and storage access to take photos.</string>
     <string name="open_files">Open gallery folder</string>
+    <string name="opening_camera">Opening camera…</string>
+    <string name="photo_index">%1$d / %2$d · %3$s</string>
 </resources>

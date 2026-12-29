@@ -24,4 +24,11 @@
     <string name="failed">Operation failed</string>
     <string name="truncated">\n\n… (truncated at 64 KB)</string>
     <string name="permission_hint">Storage access is needed to browse files and install APKs.</string>
+    <string name="copy">Copy</string>
+    <string name="move">Move</string>
+    <string name="paste">Paste %1$s</string>
+    <string name="copied_hint">Ready to paste</string>
+    <string name="pasted_ok">Done</string>
+    <string name="sd_card">SD card</string>
+    <string name="image_index">%1$d / %2$d · %3$s</string>
 </resources>

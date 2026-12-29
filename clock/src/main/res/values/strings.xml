@@ -17,4 +17,6 @@
     <string name="paused">Paused</string>
     <string name="presets">Presets</string>
     <string name="invalid_time">Enter a valid time in HHMM format</string>
+    <string name="custom_timer">Custom minutes</string>
+    <string name="custom_minutes_hint">Minutes (1–999)</string>
 </resources>

@@ -4,7 +4,9 @@ import static org.argon.keypad.common.R.drawable.keypad_ic_apps;
 import static org.argon.keypad.common.R.drawable.keypad_ic_clock;
 import static org.argon.keypad.common.R.drawable.keypad_ic_info;
 import static org.argon.keypad.common.R.drawable.keypad_ic_lock;
+import static org.argon.keypad.common.R.drawable.keypad_ic_storage;
 
+import android.Manifest;
 import android.app.ActivityManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -34,6 +36,7 @@ import org.argon.keypad.settings.databinding.AppDetailsBinding;
 
 public final class AppDetailsActivity extends KeyActivity {
     public static final String ACTION_APP_DETAILS = "org.argon.keypad.action.APP_DETAILS";
+    public static final String EXTRA_SHOW_PERMISSIONS = "show_permissions";
 
     private AppDetailsBinding binding;
     private final DetailAdapter adapter = new DetailAdapter();
@@ -48,9 +51,19 @@ public final class AppDetailsActivity extends KeyActivity {
         setContentView(binding.getRoot());
         binding.list.setAdapter(adapter);
         binding.list.setOnItemClickListener((parent, view, pos, id) -> activate(pos));
-        Uri data = getIntent() == null ? null : getIntent().getData();
-        pkg = data != null ? data.getSchemeSpecificPart() : null;
-        if (state != null) showPermissions = state.getBoolean("perms", false);
+        Intent intent = getIntent();
+        if (intent != null) {
+            Uri data = intent.getData();
+            if (data != null) pkg = data.getSchemeSpecificPart();
+            if ((pkg == null || pkg.isEmpty()) && intent.hasExtra(Intent.EXTRA_PACKAGE_NAME)) {
+                pkg = intent.getStringExtra(Intent.EXTRA_PACKAGE_NAME);
+            }
+            if ("android.intent.action.MANAGE_APP_PERMISSIONS".equals(intent.getAction())
+                    || intent.getBooleanExtra(EXTRA_SHOW_PERMISSIONS, false)) {
+                showPermissions = true;
+            }
+        }
+        if (state != null) showPermissions = state.getBoolean("perms", showPermissions);
         if (pkg == null || pkg.isEmpty()) finish();
     }
 
@@ -105,11 +118,14 @@ public final class AppDetailsActivity extends KeyActivity {
         if (launch != null) {
             rows.add(new Row(keypad_ic_apps, getText(R.string.app_open), null, null, () -> open(launch)));
         }
-        rows.add(new Row(keypad_ic_lock, getText(R.string.app_force_stop), null, null,
-                () -> confirm(getText(R.string.app_force_stop),
-                        getString(R.string.app_force_stop_confirm, ai.loadLabel(pm)),
-                        getText(R.string.app_force_stop), this::forceStop,
-                        getText(org.argon.keypad.common.R.string.keypad_cancel), true)));
+        boolean isSelf = getPackageName().equals(pkg);
+        if (!isSelf) {
+            rows.add(new Row(keypad_ic_lock, getText(R.string.app_force_stop), null, null,
+                    () -> confirm(getText(R.string.app_force_stop),
+                            getString(R.string.app_force_stop_confirm, ai.loadLabel(pm)),
+                            getText(R.string.app_force_stop), this::forceStop,
+                            getText(org.argon.keypad.common.R.string.keypad_cancel), true)));
+        }
         if (removable) {
             rows.add(new Row(keypad_ic_apps, getText(R.string.app_uninstall), null, null, () -> {
                 Intent del = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg));
@@ -129,6 +145,14 @@ public final class AppDetailsActivity extends KeyActivity {
                     showPermissions = true;
                     loadAndRender();
                 }));
+        rows.add(new Row(keypad_ic_storage, getText(R.string.app_clear_cache), null, null, this::clearCache));
+        if (!isSelf) {
+            rows.add(new Row(keypad_ic_storage, getText(R.string.app_clear_data), null, null,
+                    () -> confirm(getText(R.string.app_clear_data),
+                            getString(R.string.app_clear_data_confirm, ai.loadLabel(pm)),
+                            getText(R.string.app_clear_data), this::clearData,
+                            getText(org.argon.keypad.common.R.string.keypad_cancel), true)));
+        }
         long apkBytes = ai.sourceDir == null ? 0 : new File(ai.sourceDir).length();
         rows.add(new Row(keypad_ic_info, getText(R.string.app_apk_size), formatBytes(apkBytes), null, null));
         rows.add(new Row(keypad_ic_info, getText(R.string.app_package_name), pkg, null, null));
@@ -151,14 +175,12 @@ public final class AppDetailsActivity extends KeyActivity {
         for (String perm : pkgInfo.requestedPermissions) {
             boolean granted = pm.checkPermission(perm, pkg) == PackageManager.PERMISSION_GRANTED;
             boolean runtime = false;
-            String label = shortPerm(perm);
             try {
                 PermissionInfo info = pm.getPermissionInfo(perm, 0);
-                CharSequence nice = info.loadLabel(pm);
-                if (nice != null && nice.length() > 0) label = nice.toString();
                 runtime = (info.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE)
                         == PermissionInfo.PROTECTION_DANGEROUS;
             } catch (PackageManager.NameNotFoundException ignored) { }
+            String label = concisePermLabel(pm, perm);
             String permName = perm;
             boolean isRuntime = runtime;
             boolean isGranted = granted;
@@ -168,6 +190,36 @@ public final class AppDetailsActivity extends KeyActivity {
                     isRuntime ? isGranted : null, action));
         }
         return rows;
+    }
+
+    private String concisePermLabel(PackageManager pm, String perm) {
+        switch (perm) {
+            case Manifest.permission.READ_EXTERNAL_STORAGE: return getString(R.string.perm_read_storage);
+            case Manifest.permission.WRITE_EXTERNAL_STORAGE: return getString(R.string.perm_write_storage);
+            case Manifest.permission.CAMERA: return getString(R.string.perm_camera);
+            case Manifest.permission.RECORD_AUDIO: return getString(R.string.perm_mic);
+            case Manifest.permission.ACCESS_FINE_LOCATION: return getString(R.string.perm_fine_location);
+            case Manifest.permission.ACCESS_COARSE_LOCATION: return getString(R.string.perm_coarse_location);
+            case Manifest.permission.READ_CONTACTS: return getString(R.string.perm_read_contacts);
+            case Manifest.permission.WRITE_CONTACTS: return getString(R.string.perm_write_contacts);
+            case Manifest.permission.CALL_PHONE: return getString(R.string.perm_call_phone);
+            case Manifest.permission.READ_PHONE_STATE: return getString(R.string.perm_phone_state);
+            case Manifest.permission.READ_CALL_LOG: return getString(R.string.perm_read_call_log);
+            case Manifest.permission.WRITE_CALL_LOG: return getString(R.string.perm_write_call_log);
+            case Manifest.permission.READ_SMS: return getString(R.string.perm_read_sms);
+            case Manifest.permission.SEND_SMS: return getString(R.string.perm_send_sms);
+            case Manifest.permission.RECEIVE_SMS: return getString(R.string.perm_receive_sms);
+            case Manifest.permission.READ_CALENDAR: return getString(R.string.perm_read_calendar);
+            case Manifest.permission.WRITE_CALENDAR: return getString(R.string.perm_write_calendar);
+            case Manifest.permission.REQUEST_INSTALL_PACKAGES: return getString(R.string.perm_install_packages);
+            default:
+                try {
+                    PermissionInfo info = pm.getPermissionInfo(perm, 0);
+                    CharSequence nice = info.loadLabel(pm);
+                    if (nice != null && nice.length() > 0 && nice.length() <= 24) return nice.toString();
+                } catch (PackageManager.NameNotFoundException ignored) { }
+                return shortPerm(perm);
+        }
     }
 
     private void togglePermission(String perm, boolean grant) {
@@ -188,6 +240,32 @@ public final class AppDetailsActivity extends KeyActivity {
             Method m = am.getClass().getMethod("forceStopPackage", String.class);
             m.invoke(am, pkg);
             Toast.makeText(this, R.string.app_stopped, Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.privileged_required, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void clearCache() {
+        try {
+            PackageManager pm = getPackageManager();
+            Class<?> observerClass = Class.forName("android.content.pm.IPackageDataObserver");
+            Method m = pm.getClass().getMethod("deleteApplicationCacheFiles", String.class, observerClass);
+            m.invoke(pm, pkg, null);
+            Toast.makeText(this, R.string.app_cache_cleared, Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.privileged_required, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void clearData() {
+        try {
+            ActivityManager am = getSystemService(ActivityManager.class);
+            Class<?> observerClass = Class.forName("android.content.pm.IPackageDataObserver");
+            Method m = am.getClass().getMethod("clearApplicationUserData", String.class, observerClass);
+            boolean ok = Boolean.TRUE.equals(m.invoke(am, pkg, null));
+            Toast.makeText(this, ok ? R.string.app_data_cleared : R.string.privileged_required,
+                    Toast.LENGTH_SHORT).show();
+            if (ok) loadAndRender();
         } catch (Exception e) {
             Toast.makeText(this, R.string.privileged_required, Toast.LENGTH_SHORT).show();
         }
@@ -238,7 +316,8 @@ public final class AppDetailsActivity extends KeyActivity {
 
     private static String shortPerm(String perm) {
         int dot = perm.lastIndexOf('.');
-        return dot >= 0 ? perm.substring(dot + 1) : perm;
+        String s = dot >= 0 ? perm.substring(dot + 1) : perm;
+        return s.replace('_', ' ').toLowerCase(Locale.US);
     }
 
     private static String formatBytes(long bytes) {

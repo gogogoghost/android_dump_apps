@@ -1,12 +1,17 @@
 package org.argon.keypad.settings;
 
+import static org.argon.keypad.common.R.drawable.keypad_ic_airplane;
 import static org.argon.keypad.common.R.drawable.keypad_ic_apps;
+import static org.argon.keypad.common.R.drawable.keypad_ic_battery;
+import static org.argon.keypad.common.R.drawable.keypad_ic_bluetooth;
 import static org.argon.keypad.common.R.drawable.keypad_ic_clock;
+import static org.argon.keypad.common.R.drawable.keypad_ic_dev;
 import static org.argon.keypad.common.R.drawable.keypad_ic_display;
 import static org.argon.keypad.common.R.drawable.keypad_ic_info;
 import static org.argon.keypad.common.R.drawable.keypad_ic_language;
 import static org.argon.keypad.common.R.drawable.keypad_ic_lock;
 import static org.argon.keypad.common.R.drawable.keypad_ic_network;
+import static org.argon.keypad.common.R.drawable.keypad_ic_storage;
 import static org.argon.keypad.common.R.drawable.keypad_ic_volume;
 
 import android.Manifest;
@@ -22,7 +27,11 @@ import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.database.Cursor;
 import android.media.AudioManager;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
 import android.net.Uri;
 import android.net.wifi.ScanResult;
 import android.net.wifi.WifiConfiguration;
@@ -32,11 +41,15 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.PowerManager;
 import android.os.StatFs;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.telephony.TelephonyManager;
 import android.text.InputType;
 import android.text.format.DateFormat;
+import android.widget.Toast;
+import java.io.File;
 import java.lang.reflect.Method;
 import java.text.Collator;
 import java.util.ArrayList;
@@ -59,20 +72,37 @@ public final class MainActivity extends MenuActivity {
     private static final int PAGE_BT = 1002;
     private static final int PAGE_MOBILE = 1003;
 
+    private static final int APPS_ALL = 0;
+    private static final int APPS_USER = 1;
+    private static final int APPS_SYSTEM = 2;
+    private static final int DEV_TAPS_REQUIRED = 7;
+
     private static final String[] TIME_ZONES = {
-            "GMT", "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Taipei", "Asia/Tokyo",
-            "Asia/Seoul", "Asia/Singapore", "Europe/London", "Europe/Paris",
-            "America/New_York", "America/Los_Angeles"
+            "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Taipei", "Asia/Tokyo",
+            "Asia/Seoul", "Asia/Singapore", "Asia/Bangkok", "Asia/Kolkata",
+            "Asia/Dubai", "GMT", "Europe/London", "Europe/Paris",
+            "Europe/Berlin", "Europe/Moscow", "America/New_York",
+            "America/Chicago", "America/Los_Angeles", "Australia/Sydney"
     };
     private static final Locale[] LOCALES = {
             Locale.US, Locale.SIMPLIFIED_CHINESE, Locale.TRADITIONAL_CHINESE,
-            Locale.JAPAN, Locale.FRANCE, Locale.GERMANY, new Locale("es", "ES"), new Locale("ru", "RU")
+            Locale.JAPAN, Locale.KOREA, Locale.FRANCE, Locale.GERMANY,
+            new Locale("es", "ES"), new Locale("ru", "RU")
     };
+    private static final float[] FONT_SCALES = {0.85f, 1.0f, 1.15f, 1.3f};
+    private static final int[] FONT_LABELS = {
+            R.string.font_small, R.string.font_normal, R.string.font_large, R.string.font_largest
+    };
+    private static final float[] ANIM_SCALES = {0f, 0.5f, 1.0f, 1.5f, 2.0f};
 
     private int page = PAGE_MAIN;
     private int mainSelection;
-    private boolean userAppsOnly;
+    private int appsFilter = APPS_ALL;
+    private boolean appsSortBySize;
     private boolean btScanning;
+    private int devTapCount;
+    private Toast devToast;
+    private Ringtone previewRingtone;
     private final Map<String, BluetoothDevice> discoveredBt = new LinkedHashMap<>();
 
     private final BroadcastReceiver btReceiver = new BroadcastReceiver() {
@@ -99,7 +129,10 @@ public final class MainActivity extends MenuActivity {
         if (state != null) {
             page = state.getInt("page", PAGE_MAIN);
             mainSelection = state.getInt("mainSelection", 0);
-            userAppsOnly = state.getBoolean("userAppsOnly", false);
+            appsFilter = state.getInt("appsFilter", APPS_ALL);
+            appsSortBySize = state.getBoolean("appsSortBySize", false);
+        } else {
+            routeIntent(getIntent());
         }
         IntentFilter filter = new IntentFilter();
         filter.addAction(BluetoothDevice.ACTION_FOUND);
@@ -108,25 +141,92 @@ public final class MainActivity extends MenuActivity {
         registerReceiver(btReceiver, filter);
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        routeIntent(intent);
+        render();
+    }
+
+    private void routeIntent(Intent intent) {
+        if (intent == null || intent.getAction() == null) return;
+        switch (intent.getAction()) {
+            case Settings.ACTION_WIFI_SETTINGS:
+                page = PAGE_WIFI;
+                break;
+            case Settings.ACTION_BLUETOOTH_SETTINGS:
+                page = PAGE_BT;
+                break;
+            case Settings.ACTION_WIRELESS_SETTINGS:
+            case Settings.ACTION_AIRPLANE_MODE_SETTINGS:
+                page = R.string.connectivity;
+                break;
+            case Settings.ACTION_DISPLAY_SETTINGS:
+                page = R.string.display;
+                break;
+            case Settings.ACTION_SOUND_SETTINGS:
+                page = R.string.sound;
+                break;
+            case Settings.ACTION_DATE_SETTINGS:
+                page = R.string.date_time;
+                break;
+            case Settings.ACTION_LOCALE_SETTINGS:
+                page = R.string.language;
+                break;
+            case Settings.ACTION_APPLICATION_SETTINGS:
+            case Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS:
+            case Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS:
+                page = R.string.apps;
+                break;
+            case Settings.ACTION_SECURITY_SETTINGS:
+                page = R.string.security;
+                break;
+            case Settings.ACTION_DEVICE_INFO_SETTINGS:
+                page = R.string.about;
+                break;
+            case Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS:
+                page = isDeveloperEnabled() ? R.string.developer_options : R.string.about;
+                break;
+            case Settings.ACTION_INTERNAL_STORAGE_SETTINGS:
+                page = R.string.storage;
+                break;
+            case Settings.ACTION_BATTERY_SAVER_SETTINGS:
+                page = R.string.battery;
+                break;
+            default:
+                page = PAGE_MAIN;
+                break;
+        }
+    }
+
     @Override protected void onDestroy() {
         unregisterReceiver(btReceiver);
         stopBtDiscovery();
+        stopPreviewRingtone();
         super.onDestroy();
+    }
+
+    @Override protected void onPause() {
+        stopPreviewRingtone();
+        super.onPause();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putInt("page", page);
         state.putInt("mainSelection", page == PAGE_MAIN ? selectedPosition() : mainSelection);
-        state.putBoolean("userAppsOnly", userAppsOnly);
+        state.putInt("appsFilter", appsFilter);
+        state.putBoolean("appsSortBySize", appsSortBySize);
     }
 
     @Override protected void onResume() {
         super.onResume();
+        if (page == R.string.developer_options && !isDeveloperEnabled()) page = PAGE_MAIN;
         render();
     }
 
     @Override public void onBackPressed() {
+        stopPreviewRingtone();
         if (page == PAGE_MAIN) {
             finish();
         } else if (page == PAGE_WIFI || page == PAGE_BT || page == PAGE_MOBILE) {
@@ -135,6 +235,7 @@ public final class MainActivity extends MenuActivity {
             render();
             selection(0);
         } else {
+            devTapCount = 0;
             page = PAGE_MAIN;
             render();
             selection(mainSelection);
@@ -143,6 +244,7 @@ public final class MainActivity extends MenuActivity {
 
     private void showPage(int target) {
         if (page == PAGE_MAIN) mainSelection = selectedPosition();
+        devTapCount = 0;
         page = target;
         render();
         selection(0);
@@ -156,13 +258,13 @@ public final class MainActivity extends MenuActivity {
             leftAction = this::wifiPageOptions;
         } else if (page == PAGE_BT) {
             leftLabel = org.argon.keypad.common.R.string.keypad_options;
-            leftAction = () -> options(R.string.bluetooth_settings,
-                    new int[]{R.string.bt_scan}, this::startBtDiscovery);
+            leftAction = this::btPageOptions;
         } else if (page == R.string.apps) {
             leftLabel = org.argon.keypad.common.R.string.keypad_options;
-            leftAction = () -> options(R.string.apps,
-                    new int[]{userAppsOnly ? R.string.apps_show_all : R.string.apps_user_only},
-                    () -> { userAppsOnly = !userAppsOnly; render(); });
+            leftAction = this::appsPageOptions;
+        } else if (page == R.string.about) {
+            leftLabel = org.argon.keypad.common.R.string.keypad_options;
+            leftAction = this::aboutPageOptions;
         }
         menu(leftLabel, leftAction, this::onBackPressed);
 
@@ -180,10 +282,13 @@ public final class MainActivity extends MenuActivity {
         else if (page == PAGE_MOBILE) rows = mobileInfo();
         else if (page == R.string.display) rows = display();
         else if (page == R.string.sound) rows = sound();
+        else if (page == R.string.battery) rows = batteryPage();
+        else if (page == R.string.storage) rows = storagePage();
         else if (page == R.string.date_time) rows = dateTime();
         else if (page == R.string.language) rows = language();
         else if (page == R.string.apps) rows = appsList();
         else if (page == R.string.security) rows = security();
+        else if (page == R.string.developer_options) rows = developerOptions();
         else if (page == R.string.about) rows = about();
         else rows = mainMenu();
         show(rows, emptyText);
@@ -203,27 +308,44 @@ public final class MainActivity extends MenuActivity {
         String sndSummary = audio == null ? null : getString(R.string.volume_level,
                 audio.getStreamVolume(AudioManager.STREAM_RING),
                 audio.getStreamMaxVolume(AudioManager.STREAM_RING));
+        String battSummary = batteryBrief();
+        String storageSummary = internalStorageBrief();
         boolean is24 = DateFormat.is24HourFormat(this);
         String dtSummary = DateFormat.format(is24 ? "HH:mm" : "h:mm a", new Date()).toString();
         String langSummary = Locale.getDefault().getDisplayLanguage();
-        int appCount = appsList().size();
+        int appCount = countApps();
         KeyguardManager km = getSystemService(KeyguardManager.class);
         String secSummary = getString(km != null && km.isKeyguardSecure()
                 ? R.string.screen_lock_set : R.string.screen_lock_none);
-        return Arrays.asList(
-                new Item(keypad_ic_network, getText(R.string.connectivity), netSummary, () -> showPage(R.string.connectivity)),
-                new Item(keypad_ic_display, getText(R.string.display), percent(br), () -> showPage(R.string.display)),
-                new Item(keypad_ic_volume, getText(R.string.sound), sndSummary, () -> showPage(R.string.sound)),
-                new Item(keypad_ic_clock, getText(R.string.date_time), dtSummary, () -> showPage(R.string.date_time)),
-                new Item(keypad_ic_language, getText(R.string.language), langSummary, () -> showPage(R.string.language)),
-                new Item(keypad_ic_apps, getText(R.string.apps), getString(R.string.apps_count, appCount), () -> showPage(R.string.apps)),
-                new Item(keypad_ic_lock, getText(R.string.security), secSummary, () -> showPage(R.string.security)),
-                new Item(keypad_ic_info, getText(R.string.about), "OrangeOS · Android " + Build.VERSION.RELEASE,
-                        () -> showPage(R.string.about)));
+        List<Item> rows = new ArrayList<>();
+        rows.add(new Item(keypad_ic_network, getText(R.string.connectivity), netSummary, () -> showPage(R.string.connectivity)));
+        rows.add(new Item(keypad_ic_display, getText(R.string.display), percent(br), () -> showPage(R.string.display)));
+        rows.add(new Item(keypad_ic_volume, getText(R.string.sound), sndSummary, () -> showPage(R.string.sound)));
+        rows.add(new Item(keypad_ic_battery, getText(R.string.battery), battSummary, () -> showPage(R.string.battery)));
+        rows.add(new Item(keypad_ic_storage, getText(R.string.storage), storageSummary, () -> showPage(R.string.storage)));
+        rows.add(new Item(keypad_ic_clock, getText(R.string.date_time), dtSummary, () -> showPage(R.string.date_time)));
+        rows.add(new Item(keypad_ic_language, getText(R.string.language), langSummary, () -> showPage(R.string.language)));
+        rows.add(new Item(keypad_ic_apps, getText(R.string.apps), getString(R.string.apps_count, appCount), () -> showPage(R.string.apps)));
+        rows.add(new Item(keypad_ic_lock, getText(R.string.security), secSummary, () -> showPage(R.string.security)));
+        if (isDeveloperEnabled()) {
+            boolean adb = Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 0;
+            rows.add(new Item(keypad_ic_dev, getText(R.string.developer_options),
+                    getText(R.string.adb_debugging) + " · " + getText(adb ? R.string.enabled : R.string.disabled),
+                    () -> showPage(R.string.developer_options)));
+        }
+        String osName = readProp("ro.orangeos.name", "OrangeOS");
+        String osVer = readProp("ro.orangeos.version", "");
+        rows.add(new Item(keypad_ic_info, getText(R.string.about),
+                (osVer.isEmpty() ? osName : osName + " " + osVer) + " · Android " + Build.VERSION.RELEASE,
+                () -> showPage(R.string.about)));
+        return rows;
     }
 
     private List<Item> connections() {
         List<Item> rows = new ArrayList<>();
+        boolean airplane = Settings.Global.getInt(getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) != 0;
+        rows.add(Item.toggle(keypad_ic_airplane, getText(R.string.airplane_mode), null, airplane,
+                () -> toggleAirplaneMode(!airplane)));
         WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
         if (wifi != null && getPackageManager().hasSystemFeature("android.hardware.wifi")) {
             boolean on = wifi.isWifiEnabled();
@@ -243,9 +365,11 @@ public final class MainActivity extends MenuActivity {
         BluetoothAdapter bluetooth = BluetoothAdapter.getDefaultAdapter();
         if (bluetooth != null) {
             boolean on = bluetooth.isEnabled();
-            rows.add(Item.toggle(keypad_ic_network, getText(R.string.bluetooth),
-                    getText(on ? R.string.enabled : R.string.disabled), on, () -> toggleBluetooth(bluetooth)));
-            rows.add(new Item(keypad_ic_network, getText(R.string.bluetooth_settings),
+            String btName = on && bluetooth.getName() != null ? bluetooth.getName() : null;
+            rows.add(Item.toggle(keypad_ic_bluetooth, getText(R.string.bluetooth),
+                    btName != null ? btName : getText(on ? R.string.enabled : R.string.disabled),
+                    on, () -> toggleBluetooth(bluetooth)));
+            rows.add(new Item(keypad_ic_bluetooth, getText(R.string.bluetooth_settings),
                     on ? getString(R.string.items_summary, bluetooth.getBondedDevices().size()) : null,
                     () -> {
                         if (on) startBtDiscovery();
@@ -256,6 +380,21 @@ public final class MainActivity extends MenuActivity {
             rows.add(new Item(keypad_ic_network, getText(R.string.mobile), null, () -> showPage(PAGE_MOBILE)));
         }
         return rows;
+    }
+
+    private void toggleAirplaneMode(boolean enable) {
+        try {
+            Settings.Global.putInt(getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, enable ? 1 : 0);
+            Intent intent = new Intent(Intent.ACTION_AIRPLANE_MODE_CHANGED).putExtra("state", enable);
+            sendBroadcast(intent);
+            WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
+            if (enable && wifi != null && wifi.isWifiEnabled()) wifi.setWifiEnabled(false);
+            BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+            if (enable && bt != null && bt.isEnabled()) bt.disable();
+            render();
+        } catch (SecurityException e) {
+            notice(R.string.privileged_required);
+        }
     }
 
     private List<Item> mobileInfo() {
@@ -295,6 +434,55 @@ public final class MainActivity extends MenuActivity {
                                         pwd -> connectWifi(wifi, ssid, pwd, !pwd.isEmpty()));
                             });
                 });
+    }
+
+    private void btPageOptions() {
+        BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+        options(R.string.bluetooth_settings,
+                new int[]{R.string.bt_scan, R.string.bt_rename},
+                this::startBtDiscovery,
+                () -> {
+                    if (bt == null || !bt.isEnabled()) return;
+                    String current = bt.getName() == null ? "" : bt.getName();
+                    input(getText(R.string.bt_rename), getText(R.string.bt_device_name), current,
+                            InputType.TYPE_CLASS_TEXT, getText(org.argon.keypad.common.R.string.keypad_save),
+                            name -> {
+                                if (!name.isEmpty()) {
+                                    bt.setName(name);
+                                    render();
+                                }
+                            });
+                });
+    }
+
+    private void appsPageOptions() {
+        int nextFilterLabel = appsFilter == APPS_ALL ? R.string.apps_filter_user
+                : appsFilter == APPS_USER ? R.string.apps_filter_system : R.string.apps_filter_all;
+        int sortLabel = appsSortBySize ? R.string.apps_sort_name : R.string.apps_sort_size;
+        options(R.string.apps,
+                new int[]{nextFilterLabel, sortLabel},
+                () -> { appsFilter = (appsFilter + 1) % 3; render(); },
+                () -> { appsSortBySize = !appsSortBySize; render(); });
+    }
+
+    private void aboutPageOptions() {
+        options(R.string.about,
+                new int[]{R.string.reboot_device, R.string.reboot_recovery},
+                () -> confirm(getText(R.string.reboot_device), getText(R.string.reboot_confirm),
+                        getText(R.string.reboot_device), () -> rebootDevice(null),
+                        getText(org.argon.keypad.common.R.string.keypad_cancel), true),
+                () -> confirm(getText(R.string.reboot_recovery), getText(R.string.reboot_recovery_confirm),
+                        getText(R.string.reboot_recovery), () -> rebootDevice("recovery"),
+                        getText(org.argon.keypad.common.R.string.keypad_cancel), true));
+    }
+
+    private void rebootDevice(String reason) {
+        try {
+            PowerManager pm = getSystemService(PowerManager.class);
+            if (pm != null) pm.reboot(reason);
+        } catch (SecurityException e) {
+            notice(R.string.privileged_required);
+        }
     }
 
     private int wifiEmptyText() {
@@ -386,6 +574,7 @@ public final class MainActivity extends MenuActivity {
         discoveredBt.clear();
         bt.cancelDiscovery();
         btScanning = bt.startDiscovery();
+        if (page == PAGE_BT) render();
     }
 
     private void stopBtDiscovery() {
@@ -408,7 +597,7 @@ public final class MainActivity extends MenuActivity {
         if (bonded != null) {
             for (BluetoothDevice dev : bonded) {
                 String name = dev.getName() != null ? dev.getName() : dev.getAddress();
-                rows.add(new Item(keypad_ic_network, name,
+                rows.add(new Item(keypad_ic_bluetooth, name,
                         getString(R.string.bt_paired) + " · " + dev.getAddress(),
                         () -> options(name, new CharSequence[]{getText(R.string.bt_unpair)},
                                 () -> {
@@ -427,7 +616,7 @@ public final class MainActivity extends MenuActivity {
         for (BluetoothDevice dev : discoveredBt.values()) {
             if (bonded != null && bonded.contains(dev)) continue;
             String name = dev.getName() != null ? dev.getName() : dev.getAddress();
-            rows.add(new Item(keypad_ic_network, name,
+            rows.add(new Item(keypad_ic_bluetooth, name,
                     getString(R.string.bt_available) + " · " + dev.getAddress(),
                     () -> {
                         bt.cancelDiscovery();
@@ -468,6 +657,7 @@ public final class MainActivity extends MenuActivity {
         boolean autoBright = mode == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC;
         int brightness = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 127);
         int seconds = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, 30000) / 1000;
+        float fontScale = Settings.System.getFloat(getContentResolver(), Settings.System.FONT_SCALE, 1.0f);
         boolean haptic = Settings.System.getInt(getContentResolver(), Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0;
         int[] timeouts = {15, 30, 60, 120, 300, 1800};
         return Arrays.asList(
@@ -480,8 +670,48 @@ public final class MainActivity extends MenuActivity {
                 new Item(keypad_ic_clock, getText(R.string.screen_timeout), formatTimeout(seconds),
                         () -> selectValue(R.string.screen_timeout, timeouts, seconds, false,
                                 value -> set(Settings.System.SCREEN_OFF_TIMEOUT, value * 1000))),
+                new Item(keypad_ic_display, getText(R.string.font_size), fontScaleLabel(fontScale),
+                        () -> pickFontScale(fontScale)),
                 Item.toggle(keypad_ic_display, getText(R.string.haptic_feedback), null, haptic,
                         () -> set(Settings.System.HAPTIC_FEEDBACK_ENABLED, haptic ? 0 : 1)));
+    }
+
+    private String fontScaleLabel(float scale) {
+        int best = 1;
+        float diff = Float.MAX_VALUE;
+        for (int i = 0; i < FONT_SCALES.length; i++) {
+            float d = Math.abs(FONT_SCALES[i] - scale);
+            if (d < diff) { diff = d; best = i; }
+        }
+        return getString(FONT_LABELS[best]);
+    }
+
+    private void pickFontScale(float current) {
+        CharSequence[] labels = new CharSequence[FONT_SCALES.length];
+        Runnable[] actions = new Runnable[FONT_SCALES.length];
+        int selected = 1;
+        float diff = Float.MAX_VALUE;
+        for (int i = 0; i < FONT_SCALES.length; i++) {
+            float s = FONT_SCALES[i];
+            if (Math.abs(s - current) < diff) { diff = Math.abs(s - current); selected = i; }
+            labels[i] = getString(FONT_LABELS[i]) + " (" + s + "x)";
+            actions[i] = () -> applyFontScale(s);
+        }
+        options(R.string.font_size, labels, selected, actions);
+    }
+
+    private void applyFontScale(float scale) {
+        try {
+            Settings.System.putFloat(getContentResolver(), Settings.System.FONT_SCALE, scale);
+            Class<?> amClass = Class.forName("android.app.ActivityManager");
+            Object svc = amClass.getMethod("getService").invoke(null);
+            Configuration cfg = new Configuration(getResources().getConfiguration());
+            cfg.fontScale = scale;
+            svc.getClass().getMethod("updatePersistentConfiguration", Configuration.class).invoke(svc, cfg);
+            render();
+        } catch (Exception e) {
+            notice(R.string.privileged_required);
+        }
     }
 
     private void openBrightnessSlider(int initial) {
@@ -552,12 +782,80 @@ public final class MainActivity extends MenuActivity {
             rows.add(volume(audio, R.string.ring_volume, AudioManager.STREAM_RING));
             rows.add(volume(audio, R.string.media_volume, AudioManager.STREAM_MUSIC));
             rows.add(volume(audio, R.string.alarm_volume, AudioManager.STREAM_ALARM));
+            rows.add(volume(audio, R.string.call_volume, AudioManager.STREAM_VOICE_CALL));
         }
+        rows.add(new Item(keypad_ic_volume, getText(R.string.ringtone),
+                ringtoneTitle(RingtoneManager.TYPE_RINGTONE),
+                () -> pickRingtone(R.string.ringtone, RingtoneManager.TYPE_RINGTONE)));
+        rows.add(new Item(keypad_ic_volume, getText(R.string.notification_sound),
+                ringtoneTitle(RingtoneManager.TYPE_NOTIFICATION),
+                () -> pickRingtone(R.string.notification_sound, RingtoneManager.TYPE_NOTIFICATION)));
+        rows.add(new Item(keypad_ic_volume, getText(R.string.alarm_sound),
+                ringtoneTitle(RingtoneManager.TYPE_ALARM),
+                () -> pickRingtone(R.string.alarm_sound, RingtoneManager.TYPE_ALARM)));
         rows.add(Item.toggle(keypad_ic_volume, getText(R.string.vibrate_ring), null, vibrateRing,
                 () -> set("vibrate_when_ringing", vibrateRing ? 0 : 1)));
         rows.add(Item.toggle(keypad_ic_volume, getText(R.string.keypad_sounds), null, touchSounds,
                 () -> set(Settings.System.SOUND_EFFECTS_ENABLED, touchSounds ? 0 : 1)));
         return rows;
+    }
+
+    private String ringtoneTitle(int type) {
+        Uri uri = RingtoneManager.getActualDefaultRingtoneUri(this, type);
+        if (uri == null) return getString(R.string.sound_silent);
+        Ringtone r = RingtoneManager.getRingtone(this, uri);
+        String title = r != null ? r.getTitle(this) : null;
+        return title != null && !title.isEmpty() ? title : getString(R.string.sound_silent);
+    }
+
+    private void pickRingtone(int titleRes, int type) {
+        RingtoneManager rm = new RingtoneManager(this);
+        rm.setType(type);
+        List<CharSequence> labels = new ArrayList<>();
+        List<Uri> uris = new ArrayList<>();
+        labels.add(getText(R.string.sound_silent));
+        uris.add(null);
+        Uri current = RingtoneManager.getActualDefaultRingtoneUri(this, type);
+        int selected = 0;
+        try (Cursor c = rm.getCursor()) {
+            while (c != null && c.moveToNext() && labels.size() < 20) {
+                Uri u = rm.getRingtoneUri(c.getPosition());
+                String name = c.getString(RingtoneManager.TITLE_COLUMN_INDEX);
+                if (u != null && name != null) {
+                    if (u.equals(current)) selected = labels.size();
+                    labels.add(name);
+                    uris.add(u);
+                }
+            }
+        } catch (Exception ignored) { }
+        Runnable[] actions = new Runnable[labels.size()];
+        for (int i = 0; i < labels.size(); i++) {
+            Uri chosen = uris.get(i);
+            actions[i] = () -> {
+                stopPreviewRingtone();
+                try {
+                    RingtoneManager.setActualDefaultRingtoneUri(this, type, chosen);
+                    if (chosen != null) {
+                        previewRingtone = RingtoneManager.getRingtone(this, chosen);
+                        if (previewRingtone != null) {
+                            previewRingtone.play();
+                            getWindow().getDecorView().postDelayed(this::stopPreviewRingtone, 1800);
+                        }
+                    }
+                    render();
+                } catch (SecurityException e) {
+                    notice(R.string.privileged_required);
+                }
+            };
+        }
+        options(titleRes, labels.toArray(new CharSequence[0]), selected, actions);
+    }
+
+    private void stopPreviewRingtone() {
+        if (previewRingtone != null) {
+            try { previewRingtone.stop(); } catch (Exception ignored) { }
+            previewRingtone = null;
+        }
     }
 
     private Item volume(AudioManager audio, int title, int stream) {
@@ -584,11 +882,76 @@ public final class MainActivity extends MenuActivity {
                         }));
     }
 
+    private List<Item> batteryPage() {
+        List<Item> rows = new ArrayList<>();
+        Intent batt = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        PowerManager pm = getSystemService(PowerManager.class);
+        boolean saver = pm != null && pm.isPowerSaveMode();
+        rows.add(new Item(keypad_ic_battery, getText(R.string.battery_level), batteryBrief(), null));
+        rows.add(Item.toggle(keypad_ic_battery, getText(R.string.battery_saver), null, saver, () -> {
+            try {
+                if (pm != null) {
+                    Method m = pm.getClass().getMethod("setPowerSaveMode", boolean.class);
+                    m.invoke(pm, !saver);
+                }
+                render();
+            } catch (Exception e) {
+                notice(R.string.privileged_required);
+            }
+        }));
+        if (batt != null) {
+            int health = batt.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN);
+            int healthRes = health == BatteryManager.BATTERY_HEALTH_GOOD ? R.string.health_good
+                    : health == BatteryManager.BATTERY_HEALTH_OVERHEAT ? R.string.health_overheat
+                    : health == BatteryManager.BATTERY_HEALTH_COLD ? R.string.health_cold
+                    : R.string.health_unknown;
+            rows.add(new Item(keypad_ic_info, getText(R.string.battery_health), getText(healthRes), null));
+            int temp = batt.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0);
+            if (temp > 0) {
+                rows.add(new Item(keypad_ic_info, getText(R.string.battery_temp),
+                        String.format(Locale.US, "%.1f °C", temp / 10.0f), null));
+            }
+            int volt = batt.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
+            if (volt > 0) {
+                rows.add(new Item(keypad_ic_info, getText(R.string.battery_voltage), volt + " mV", null));
+            }
+        }
+        return rows;
+    }
+
+    private List<Item> storagePage() {
+        List<Item> rows = new ArrayList<>();
+        rows.add(new Item(keypad_ic_storage, getText(R.string.internal_storage), internalStorageBrief(), null));
+        File sdRoot = findExternalSdRoot();
+        String sdSummary = sdRoot != null ? storageBriefFor(sdRoot) : getString(R.string.sd_not_mounted);
+        rows.add(new Item(keypad_ic_storage, getText(R.string.sd_card), sdSummary, null));
+        rows.add(new Item(keypad_ic_apps, getText(R.string.browse_files), null, () -> {
+            Intent launch = getPackageManager().getLaunchIntentForPackage("org.argon.keypad.files");
+            if (launch != null) open(launch);
+            else notice(org.argon.keypad.common.R.string.keypad_unavailable);
+        }));
+        return rows;
+    }
+
+    private File findExternalSdRoot() {
+        File[] dirs = getExternalFilesDirs(null);
+        if (dirs != null && dirs.length > 1 && dirs[1] != null) {
+            String path = dirs[1].getAbsolutePath();
+            int idx = path.indexOf("/Android/");
+            if (idx > 0) {
+                File root = new File(path.substring(0, idx));
+                if (root.exists() && root.canRead()) return root;
+            }
+        }
+        return null;
+    }
+
     private List<Item> dateTime() {
         boolean is24 = DateFormat.is24HourFormat(this);
         boolean autoTime = Settings.Global.getInt(getContentResolver(), Settings.Global.AUTO_TIME, 1) != 0;
         String now = DateFormat.format(is24 ? "yyyy-MM-dd  HH:mm" : "yyyy-MM-dd  h:mm a", new Date()).toString();
-        String tz = TimeZone.getDefault().getID();
+        TimeZone tzObj = TimeZone.getDefault();
+        String tz = tzObj.getID() + " (" + formatUtcOffset(tzObj) + ")";
         List<Item> rows = new ArrayList<>();
         rows.add(new Item(keypad_ic_clock, getText(R.string.current_time), now, null));
         rows.add(Item.toggle(keypad_ic_clock, getText(R.string.use_24h), null, is24, () -> {
@@ -615,13 +978,23 @@ public final class MainActivity extends MenuActivity {
         return rows;
     }
 
+    private static String formatUtcOffset(TimeZone tz) {
+        int mins = tz.getOffset(System.currentTimeMillis()) / 60000;
+        int h = Math.abs(mins) / 60;
+        int m = Math.abs(mins) % 60;
+        String sign = mins >= 0 ? "+" : "-";
+        return m == 0 ? "UTC" + sign + h : String.format(Locale.US, "UTC%s%d:%02d", sign, h, m);
+    }
+
     private void pickTimeZone() {
         String current = TimeZone.getDefault().getID();
         int initial = 0;
+        CharSequence[] labels = new CharSequence[TIME_ZONES.length];
         Runnable[] actions = new Runnable[TIME_ZONES.length];
         for (int i = 0; i < TIME_ZONES.length; i++) {
             String zone = TIME_ZONES[i];
             if (zone.equals(current)) initial = i;
+            labels[i] = zone + " (" + formatUtcOffset(TimeZone.getTimeZone(zone)) + ")";
             actions[i] = () -> {
                 try {
                     AlarmManager am = getSystemService(AlarmManager.class);
@@ -635,7 +1008,7 @@ public final class MainActivity extends MenuActivity {
                 }
             };
         }
-        options(R.string.timezone, TIME_ZONES, initial, actions);
+        options(R.string.timezone, labels, initial, actions);
     }
 
     private void pickDate() {
@@ -699,6 +1072,16 @@ public final class MainActivity extends MenuActivity {
         }
     }
 
+    private int countApps() {
+        PackageManager pm = getPackageManager();
+        int count = 0;
+        for (ApplicationInfo ai : pm.getInstalledApplications(0)) {
+            boolean isSystem = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+            if (!isSystem || pm.getLaunchIntentForPackage(ai.packageName) != null) count++;
+        }
+        return count;
+    }
+
     private List<Item> appsList() {
         PackageManager pm = getPackageManager();
         List<ApplicationInfo> installed = pm.getInstalledApplications(0);
@@ -706,24 +1089,27 @@ public final class MainActivity extends MenuActivity {
         for (ApplicationInfo ai : installed) {
             boolean isSystem = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
             boolean launchable = pm.getLaunchIntentForPackage(ai.packageName) != null;
-            if (userAppsOnly ? !isSystem : (!isSystem || launchable)) filtered.add(ai);
+            if (appsFilter == APPS_USER && !isSystem) filtered.add(ai);
+            else if (appsFilter == APPS_SYSTEM && isSystem && launchable) filtered.add(ai);
+            else if (appsFilter == APPS_ALL && (!isSystem || launchable)) filtered.add(ai);
         }
-        Collator collator = Collator.getInstance();
-        filtered.sort(Comparator
-                .comparing((ApplicationInfo ai) -> (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0)
-                .thenComparing(ai -> String.valueOf(ai.loadLabel(pm)), collator));
+        if (appsSortBySize) {
+            filtered.sort(Comparator.comparingLong((ApplicationInfo ai) -> apkSize(ai)).reversed());
+        } else {
+            Collator collator = Collator.getInstance();
+            filtered.sort(Comparator
+                    .comparing((ApplicationInfo ai) -> (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0)
+                    .thenComparing(ai -> String.valueOf(ai.loadLabel(pm)), collator));
+        }
         List<Item> rows = new ArrayList<>();
         for (ApplicationInfo ai : filtered) {
             boolean isSystem = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
             String label = String.valueOf(ai.loadLabel(pm));
-            String version = "";
-            try {
-                PackageInfo info = pm.getPackageInfo(ai.packageName, 0);
-                if (info.versionName != null) version = "v" + info.versionName + " · ";
-            } catch (PackageManager.NameNotFoundException ignored) { }
-            String summary = version + getString(isSystem ? R.string.app_system : R.string.app_user);
+            String meta = appsSortBySize
+                    ? formatApkSize(apkSize(ai)) + " · " + getString(isSystem ? R.string.app_system : R.string.app_user)
+                    : versionPrefix(pm, ai.packageName) + getString(isSystem ? R.string.app_system : R.string.app_user);
             String pkg = ai.packageName;
-            rows.add(new Item(ai.loadIcon(pm), label, summary, () -> {
+            rows.add(new Item(ai.loadIcon(pm), label, meta, () -> {
                 Intent details = new Intent(this, AppDetailsActivity.class)
                         .setAction(AppDetailsActivity.ACTION_APP_DETAILS)
                         .setData(Uri.parse("package:" + pkg));
@@ -733,25 +1119,147 @@ public final class MainActivity extends MenuActivity {
         return rows;
     }
 
+    private String versionPrefix(PackageManager pm, String pkg) {
+        try {
+            PackageInfo info = pm.getPackageInfo(pkg, 0);
+            if (info.versionName != null) return "v" + info.versionName + " · ";
+        } catch (PackageManager.NameNotFoundException ignored) { }
+        return "";
+    }
+
+    private static long apkSize(ApplicationInfo ai) {
+        return ai.sourceDir == null ? 0 : new File(ai.sourceDir).length();
+    }
+
+    private static String formatApkSize(long bytes) {
+        if (bytes < 1024 * 1024) return String.format(Locale.US, "%.0f KB", bytes / 1024.0);
+        return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024));
+    }
+
     private List<Item> security() {
         KeyguardManager km = getSystemService(KeyguardManager.class);
         boolean secured = km != null && km.isKeyguardSecure();
         String formFactor = readProp("ro.keypad.form_factor", "candybar");
-        boolean adb = Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 0;
         return Arrays.asList(
                 new Item(keypad_ic_lock, getText(R.string.lock_now), null, this::lockKeypad),
                 new Item(keypad_ic_lock, getText(R.string.screen_lock),
                         getText(secured ? R.string.screen_lock_set : R.string.screen_lock_none),
                         () -> notice(R.string.screen_lock_hint)),
-                Item.toggle(keypad_ic_info, getText(R.string.adb_debugging), null, adb, () -> {
-                    try {
-                        Settings.Global.putInt(getContentResolver(), Settings.Global.ADB_ENABLED, adb ? 0 : 1);
-                        render();
-                    } catch (SecurityException e) {
-                        notice(R.string.privileged_required);
-                    }
-                }),
                 new Item(keypad_ic_info, getText(R.string.form_factor), formFactor, null));
+    }
+
+    private boolean isDeveloperEnabled() {
+        return Settings.Global.getInt(getContentResolver(),
+                Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 0;
+    }
+
+    private void onBuildTap() {
+        if (isDeveloperEnabled()) {
+            showDevToast(getString(R.string.dev_already));
+            return;
+        }
+        devTapCount++;
+        int remaining = DEV_TAPS_REQUIRED - devTapCount;
+        if (remaining <= 0) {
+            devTapCount = 0;
+            try {
+                Settings.Global.putInt(getContentResolver(),
+                        Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 1);
+                showDevToast(getString(R.string.dev_unlocked));
+            } catch (SecurityException e) {
+                notice(R.string.privileged_required);
+            }
+        } else if (devTapCount >= 2) {
+            showDevToast(getString(R.string.dev_steps_remaining, remaining));
+        }
+    }
+
+    private void showDevToast(String msg) {
+        if (devToast != null) devToast.cancel();
+        devToast = Toast.makeText(this, msg, Toast.LENGTH_SHORT);
+        devToast.show();
+    }
+
+    private List<Item> developerOptions() {
+        boolean adb = Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 0;
+        boolean stayAwake = Settings.Global.getInt(getContentResolver(), Settings.Global.STAY_ON_WHILE_PLUGGED_IN, 0) != 0;
+        float winScale = Settings.Global.getFloat(getContentResolver(), Settings.Global.WINDOW_ANIMATION_SCALE, 1.0f);
+        float transScale = Settings.Global.getFloat(getContentResolver(), Settings.Global.TRANSITION_ANIMATION_SCALE, 1.0f);
+        float animScale = Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1.0f);
+        boolean showTaps = Settings.System.getInt(getContentResolver(), "show_touches", 0) != 0;
+        boolean pointerLoc = Settings.System.getInt(getContentResolver(), "pointer_location", 0) != 0;
+        boolean dontKeep = Settings.Global.getInt(getContentResolver(), Settings.Global.ALWAYS_FINISH_ACTIVITIES, 0) != 0;
+
+        List<Item> rows = new ArrayList<>();
+        rows.add(Item.toggle(keypad_ic_dev, getText(R.string.developer_options), null, true, () -> {
+            try {
+                Settings.Global.putInt(getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0);
+                showDevToast(getString(R.string.dev_disabled));
+                page = PAGE_MAIN;
+                render();
+                selection(Math.min(mainSelection, 8));
+            } catch (SecurityException e) {
+                notice(R.string.privileged_required);
+            }
+        }));
+        rows.add(Item.toggle(keypad_ic_dev, getText(R.string.adb_debugging), null, adb,
+                () -> setGlobalInt(Settings.Global.ADB_ENABLED, adb ? 0 : 1)));
+        rows.add(Item.toggle(keypad_ic_display, getText(R.string.stay_awake), null, stayAwake,
+                () -> setGlobalInt(Settings.Global.STAY_ON_WHILE_PLUGGED_IN, stayAwake ? 0 : 3)));
+        rows.add(new Item(keypad_ic_display, getText(R.string.window_anim_scale), formatScale(winScale),
+                () -> pickAnimScale(R.string.window_anim_scale, Settings.Global.WINDOW_ANIMATION_SCALE, winScale)));
+        rows.add(new Item(keypad_ic_display, getText(R.string.transition_anim_scale), formatScale(transScale),
+                () -> pickAnimScale(R.string.transition_anim_scale, Settings.Global.TRANSITION_ANIMATION_SCALE, transScale)));
+        rows.add(new Item(keypad_ic_display, getText(R.string.animator_scale), formatScale(animScale),
+                () -> pickAnimScale(R.string.animator_scale, Settings.Global.ANIMATOR_DURATION_SCALE, animScale)));
+        rows.add(Item.toggle(keypad_ic_display, getText(R.string.show_taps), null, showTaps,
+                () -> set("show_touches", showTaps ? 0 : 1)));
+        rows.add(Item.toggle(keypad_ic_display, getText(R.string.pointer_location), null, pointerLoc,
+                () -> set("pointer_location", pointerLoc ? 0 : 1)));
+        rows.add(Item.toggle(keypad_ic_apps, getText(R.string.dont_keep_activities), null, dontKeep,
+                () -> setGlobalInt(Settings.Global.ALWAYS_FINISH_ACTIVITIES, dontKeep ? 0 : 1)));
+        ActivityManager am = getSystemService(ActivityManager.class);
+        if (am != null) {
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            rows.add(new Item(keypad_ic_info, getText(R.string.memory),
+                    getString(R.string.usage_pair, formatBytes(mi.availMem), formatBytes(mi.totalMem)), null));
+        }
+        return rows;
+    }
+
+    private void setGlobalInt(String key, int val) {
+        try {
+            Settings.Global.putInt(getContentResolver(), key, val);
+            render();
+        } catch (SecurityException e) {
+            notice(R.string.privileged_required);
+        }
+    }
+
+    private String formatScale(float scale) {
+        return scale == 0f ? getString(R.string.anim_off) : scale + "x";
+    }
+
+    private void pickAnimScale(int title, String key, float current) {
+        CharSequence[] labels = new CharSequence[ANIM_SCALES.length];
+        Runnable[] actions = new Runnable[ANIM_SCALES.length];
+        int selected = 2;
+        float diff = Float.MAX_VALUE;
+        for (int i = 0; i < ANIM_SCALES.length; i++) {
+            float s = ANIM_SCALES[i];
+            if (Math.abs(s - current) < diff) { diff = Math.abs(s - current); selected = i; }
+            labels[i] = formatScale(s);
+            actions[i] = () -> {
+                try {
+                    Settings.Global.putFloat(getContentResolver(), key, s);
+                    render();
+                } catch (SecurityException e) {
+                    notice(R.string.privileged_required);
+                }
+            };
+        }
+        options(title, labels, selected, actions);
     }
 
     private void lockKeypad() {
@@ -766,7 +1274,7 @@ public final class MainActivity extends MenuActivity {
         rows.add(new Item(keypad_ic_info, "OS", osVer.isEmpty() ? osName : osName + " " + osVer, null));
         rows.add(new Item(keypad_ic_info, getText(R.string.device_model), Build.MANUFACTURER + " " + Build.MODEL, null));
         rows.add(new Item(keypad_ic_apps, getText(R.string.platform), Build.VERSION.RELEASE, null));
-        rows.add(new Item(keypad_ic_info, getText(R.string.build), Build.DISPLAY, null));
+        rows.add(new Item(keypad_ic_dev, getText(R.string.build), Build.DISPLAY, this::onBuildTap));
         String kernel = System.getProperty("os.version");
         if (kernel != null && !kernel.isEmpty()) {
             rows.add(new Item(keypad_ic_info, getText(R.string.kernel_version), kernel, null));
@@ -775,13 +1283,12 @@ public final class MainActivity extends MenuActivity {
         if (ip != null) {
             rows.add(new Item(keypad_ic_network, getText(R.string.ip_address), ip, null));
         }
-        try {
-            StatFs stat = new StatFs(Environment.getDataDirectory().getPath());
-            long total = stat.getBlockCountLong() * stat.getBlockSizeLong();
-            long avail = stat.getAvailableBlocksLong() * stat.getBlockSizeLong();
-            rows.add(new Item(keypad_ic_info, getText(R.string.storage),
-                    getString(R.string.usage_pair, formatBytes(avail), formatBytes(total)), null));
-        } catch (IllegalArgumentException ignored) { }
+        String mac = wifiMac();
+        if (mac != null) {
+            rows.add(new Item(keypad_ic_network, getText(R.string.mac_address), mac, null));
+        }
+        rows.add(new Item(keypad_ic_clock, getText(R.string.uptime), formatUptime(), null));
+        rows.add(new Item(keypad_ic_storage, getText(R.string.storage), internalStorageBrief(), null));
         ActivityManager am = getSystemService(ActivityManager.class);
         if (am != null) {
             ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
@@ -789,19 +1296,46 @@ public final class MainActivity extends MenuActivity {
             rows.add(new Item(keypad_ic_info, getText(R.string.memory),
                     getString(R.string.usage_pair, formatBytes(mi.availMem), formatBytes(mi.totalMem)), null));
         }
-        Intent batt = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (batt != null) {
-            int level = batt.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-            int scale = batt.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-            int status = batt.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
-            if (level >= 0 && scale > 0) {
-                int pct = Math.min(100, level * 100 / scale);
-                String stateText = getString(status == BatteryManager.BATTERY_STATUS_CHARGING
-                        ? R.string.charging : R.string.discharging);
-                rows.add(new Item(keypad_ic_info, getText(R.string.battery), pct + "% · " + stateText, null));
-            }
-        }
+        String batt = batteryBrief();
+        if (batt != null) rows.add(new Item(keypad_ic_battery, getText(R.string.battery), batt, null));
         return rows;
+    }
+
+    private String formatUptime() {
+        long sec = SystemClock.elapsedRealtime() / 1000;
+        long h = sec / 3600;
+        long m = (sec % 3600) / 60;
+        long s = sec % 60;
+        return String.format(Locale.US, "%d:%02d:%02d", h, m, s);
+    }
+
+    private String batteryBrief() {
+        Intent batt = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (batt == null) return null;
+        int level = batt.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = batt.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+        int status = batt.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
+        if (level < 0 || scale <= 0) return null;
+        int pct = Math.min(100, level * 100 / scale);
+        int stateRes = status == BatteryManager.BATTERY_STATUS_CHARGING ? R.string.charging
+                : status == BatteryManager.BATTERY_STATUS_FULL ? R.string.battery_full
+                : R.string.discharging;
+        return pct + "% · " + getString(stateRes);
+    }
+
+    private String internalStorageBrief() {
+        return storageBriefFor(Environment.getDataDirectory());
+    }
+
+    private String storageBriefFor(File dir) {
+        try {
+            StatFs stat = new StatFs(dir.getPath());
+            long total = stat.getBlockCountLong() * stat.getBlockSizeLong();
+            long avail = stat.getAvailableBlocksLong() * stat.getBlockSizeLong();
+            return getString(R.string.usage_pair, formatBytes(avail), formatBytes(total));
+        } catch (IllegalArgumentException ignored) {
+            return "-";
+        }
     }
 
     private String connectedSsid(WifiManager wifi) {
@@ -817,6 +1351,14 @@ public final class MainActivity extends MenuActivity {
         int ip = wifi.getConnectionInfo().getIpAddress();
         if (ip == 0) return null;
         return (ip & 0xff) + "." + ((ip >> 8) & 0xff) + "." + ((ip >> 16) & 0xff) + "." + ((ip >> 24) & 0xff);
+    }
+
+    private String wifiMac() {
+        WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
+        if (wifi == null || !wifi.isWifiEnabled()) return null;
+        String mac = wifi.getConnectionInfo().getMacAddress();
+        if (mac == null || mac.isEmpty() || "02:00:00:00:00:00".equals(mac)) return null;
+        return mac;
     }
 
     private static String stripQuotes(String s) {
@@ -839,6 +1381,6 @@ public final class MainActivity extends MenuActivity {
     }
 
     private void noticeFmt(int resId, Object... args) {
-        android.widget.Toast.makeText(this, getString(resId, args), android.widget.Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, getString(resId, args), Toast.LENGTH_SHORT).show();
     }
 }

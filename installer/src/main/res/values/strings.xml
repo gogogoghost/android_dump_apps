@@ -32,4 +32,17 @@
     <string name="update_meta">v%1$s -> v%2$s · %3$s</string>
     <string name="version_only">v%1$s</string>
     <string name="more_permissions">+%1$d more</string>
+    <string name="perm_request_title">Permission request</string>
+    <string name="perm_request_prompt">Allow this app to access:</string>
+    <string name="perm_allow">Allow</string>
+    <string name="perm_deny">Deny</string>
+    <string name="perm_read_storage">Read storage</string>
+    <string name="perm_write_storage">Write storage</string>
+    <string name="perm_camera">Camera</string>
+    <string name="perm_mic">Microphone</string>
+    <string name="perm_location">Location</string>
+    <string name="perm_contacts">Contacts</string>
+    <string name="perm_phone">Phone</string>
+    <string name="perm_sms">SMS</string>
+    <string name="perm_calendar">Calendar</string>
 </resources>

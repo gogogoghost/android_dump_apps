@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.InputType;
 import android.text.format.DateFormat;
 import android.view.KeyEvent;
 import java.time.Instant;
@@ -81,7 +82,7 @@ public final class MainActivity extends KeyActivity {
         binding.modeIcon.setImageResource(org.argon.keypad.common.R.drawable.keypad_ic_clock);
         binding.value.setText(formatDuration(running ? (remaining + 999) / 1000 : 0));
         binding.state.setText(running ? getText(R.string.running) : "");
-        softKeys(R.string.presets, running ? this::timerOptions : null, running ? R.string.stop : R.string.start,
+        softKeys(R.string.presets, this::timerOptions, running ? R.string.stop : R.string.start,
                 running ? this::stopTimer : this::timerOptions, BACK, this::finish);
         if (running) handler.postDelayed(tick, 500);
     }
@@ -98,7 +99,12 @@ public final class MainActivity extends KeyActivity {
     }
 
     private static String formatDuration(long seconds) {
-        return String.format(Locale.getDefault(), "%02d:%02d", seconds / 60, seconds % 60);
+        long h = seconds / 3600;
+        long m = (seconds % 3600) / 60;
+        long s = seconds % 60;
+        return h > 0
+                ? String.format(Locale.getDefault(), "%d:%02d:%02d", h, m, s)
+                : String.format(Locale.getDefault(), "%02d:%02d", m, s);
     }
 
     private void editAlarm() { open(new Intent(this, AlarmEditorActivity.class)); }
@@ -107,8 +113,8 @@ public final class MainActivity extends KeyActivity {
 
     private void timerOptions() {
         int[] minutes = {1, 3, 5, 10, 15, 30};
-        CharSequence[] labels = new CharSequence[minutes.length];
-        Runnable[] commands = new Runnable[minutes.length];
+        CharSequence[] labels = new CharSequence[minutes.length + 1];
+        Runnable[] commands = new Runnable[minutes.length + 1];
         for (int i = 0; i < minutes.length; i++) {
             int value = minutes[i];
             labels[i] = getString(R.string.minutes, value);
@@ -117,7 +123,22 @@ public final class MainActivity extends KeyActivity {
                 render();
             };
         }
+        labels[minutes.length] = getText(R.string.custom_timer);
+        commands[minutes.length] = this::promptCustomTimer;
         options(R.string.timer, labels, commands);
+    }
+
+    private void promptCustomTimer() {
+        input(getText(R.string.custom_timer), getText(R.string.custom_minutes_hint), "",
+                InputType.TYPE_CLASS_NUMBER, getText(R.string.start), text -> {
+                    try {
+                        int mins = Integer.parseInt(text.trim());
+                        if (mins >= 1 && mins <= 999) {
+                            AlarmStore.schedule(this, SystemClock.elapsedRealtime() + mins * 60_000L, true);
+                            render();
+                        }
+                    } catch (NumberFormatException ignored) { }
+                });
     }
 
     private void toggleStopwatch() {

@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
@@ -42,16 +43,27 @@ public final class MainActivity extends KeyActivity {
     private TextViewerBinding textViewer;
     private ImageViewerBinding imageViewer;
     private final List<File> entries = new ArrayList<>();
+    private final List<File> siblingImages = new ArrayList<>();
+    private int imageIndex;
     private final EntryAdapter adapter = new EntryAdapter();
+    private File internalRoot;
     private File rootDir;
     private File currentDir;
+    private File clipboardFile;
+    private boolean clipboardMove;
     private int sortMode = SORT_NAME;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        rootDir = Environment.getExternalStorageDirectory();
+        internalRoot = Environment.getExternalStorageDirectory();
+        rootDir = internalRoot;
         currentDir = rootDir;
         if (state != null) {
+            String savedRoot = state.getString("root");
+            if (savedRoot != null) {
+                File r = new File(savedRoot);
+                if (r.isDirectory()) rootDir = r;
+            }
             String saved = state.getString("dir");
             if (saved != null) {
                 File candidate = new File(saved);
@@ -69,6 +81,7 @@ public final class MainActivity extends KeyActivity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        if (rootDir != null) state.putString("root", rootDir.getAbsolutePath());
         if (currentDir != null) state.putString("dir", currentDir.getAbsolutePath());
         state.putInt("sort", sortMode);
     }
@@ -101,7 +114,8 @@ public final class MainActivity extends KeyActivity {
         File target = currentDir != null && currentDir.isDirectory() ? currentDir : rootDir;
         currentDir = target;
         boolean isRoot = isSamePath(target, rootDir);
-        binding.title.setText(isRoot ? getString(R.string.storage) : target.getName());
+        boolean isSd = !isSamePath(rootDir, internalRoot);
+        binding.title.setText(isRoot ? getString(isSd ? R.string.sd_card : R.string.storage) : target.getName());
         binding.path.setText(displayPath(target));
         File[] listed = target.listFiles();
         entries.clear();
@@ -151,10 +165,26 @@ public final class MainActivity extends KeyActivity {
     private void showOptions() {
         List<CharSequence> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
+        if (clipboardFile != null && clipboardFile.exists()) {
+            labels.add(getString(R.string.paste, clipboardFile.getName()));
+            actions.add(this::pasteClipboard);
+        }
         if (!entries.isEmpty()) {
             File target = entries.get(selectedPosition());
             labels.add(getText(isApk(target) ? R.string.install_apk : R.string.open));
             actions.add(() -> openEntry(selectedPosition()));
+            labels.add(getText(R.string.copy));
+            actions.add(() -> {
+                clipboardFile = target;
+                clipboardMove = false;
+                notice(R.string.copied_hint);
+            });
+            labels.add(getText(R.string.move));
+            actions.add(() -> {
+                clipboardFile = target;
+                clipboardMove = true;
+                notice(R.string.copied_hint);
+            });
             labels.add(getText(R.string.rename));
             actions.add(() -> promptRename(target));
             labels.add(getText(R.string.delete));
@@ -166,16 +196,29 @@ public final class MainActivity extends KeyActivity {
         actions.add(this::promptNewFolder);
         labels.add(getText(R.string.downloads));
         actions.add(() -> {
-            File dl = new File(rootDir, "Download");
+            rootDir = internalRoot;
+            File dl = new File(internalRoot, "Download");
             if (!dl.exists()) dl.mkdirs();
-            currentDir = dl.isDirectory() ? dl : rootDir;
+            currentDir = dl.isDirectory() ? dl : internalRoot;
             loadDirectory();
         });
-        labels.add(getText(R.string.storage));
-        actions.add(() -> {
-            currentDir = rootDir;
-            loadDirectory();
-        });
+        File sdRoot = findExternalSdRoot();
+        if (sdRoot != null) {
+            boolean onSd = !isSamePath(rootDir, internalRoot);
+            labels.add(getText(onSd ? R.string.storage : R.string.sd_card));
+            actions.add(() -> {
+                rootDir = onSd ? internalRoot : sdRoot;
+                currentDir = rootDir;
+                loadDirectory();
+            });
+        } else {
+            labels.add(getText(R.string.storage));
+            actions.add(() -> {
+                rootDir = internalRoot;
+                currentDir = internalRoot;
+                loadDirectory();
+            });
+        }
         labels.add(getText(sortMode == SORT_NAME ? R.string.sort_size
                 : sortMode == SORT_SIZE ? R.string.sort_date : R.string.sort_name));
         actions.add(() -> {
@@ -186,6 +229,69 @@ public final class MainActivity extends KeyActivity {
         actions.add(this::loadDirectory);
         options(org.argon.keypad.common.R.string.keypad_options,
                 labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
+    }
+
+    private void pasteClipboard() {
+        File src = clipboardFile;
+        boolean move = clipboardMove;
+        if (src == null || !src.exists() || currentDir == null) return;
+        File dest = uniqueDestination(currentDir, src.getName());
+        if (isSamePath(src, dest)) return;
+        work(() -> {
+            if (move && src.renameTo(dest)) return true;
+            copyRecursively(src, dest);
+            if (move && !deleteRecursively(src)) throw new IOException("Delete source failed");
+            return true;
+        }, ok -> {
+            if (move) clipboardFile = null;
+            notice(R.string.pasted_ok);
+            loadDirectory();
+        }, () -> notice(R.string.failed));
+    }
+
+    private static File uniqueDestination(File dir, String name) {
+        File candidate = new File(dir, name);
+        if (!candidate.exists()) return candidate;
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        String ext = dot > 0 ? name.substring(dot) : "";
+        for (int i = 1; i < 100; i++) {
+            File alt = new File(dir, base + " (" + i + ")" + ext);
+            if (!alt.exists()) return alt;
+        }
+        return candidate;
+    }
+
+    private static void copyRecursively(File src, File dest) throws IOException {
+        if (src.isDirectory()) {
+            if (!dest.exists() && !dest.mkdirs()) throw new IOException("mkdir failed");
+            File[] children = src.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    copyRecursively(child, new File(dest, child.getName()));
+                }
+            }
+            return;
+        }
+        try (FileInputStream in = new FileInputStream(src);
+             FileOutputStream out = new FileOutputStream(dest)) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+        }
+    }
+
+    private File findExternalSdRoot() {
+        File[] dirs = getExternalFilesDirs(null);
+        if (dirs != null && dirs.length > 1 && dirs[1] != null) {
+            String path = dirs[1].getAbsolutePath();
+            int idx = path.indexOf("/Android/");
+            if (idx > 0) {
+                File root = new File(path.substring(0, idx));
+                if (root.exists() && root.canRead()) return root;
+            }
+        }
+        return null;
     }
 
     private void promptInstallApk(File file) {
@@ -238,6 +344,7 @@ public final class MainActivity extends KeyActivity {
         confirm(getText(R.string.delete), getString(R.string.delete_confirm, target.getName()),
                 getText(R.string.delete), () -> {
                     if (!deleteRecursively(target)) notice(R.string.failed);
+                    if (clipboardFile != null && isSamePath(clipboardFile, target)) clipboardFile = null;
                     loadDirectory();
                 }, getText(org.argon.keypad.common.R.string.keypad_cancel), true);
     }
@@ -282,12 +389,32 @@ public final class MainActivity extends KeyActivity {
     }
 
     private void showImageViewer(File file) {
+        siblingImages.clear();
+        imageIndex = 0;
+        for (File entry : entries) {
+            if (!entry.isDirectory() && hasExtension(entry, IMAGE_EXTS)) {
+                if (isSamePath(entry, file)) imageIndex = siblingImages.size();
+                siblingImages.add(entry);
+            }
+        }
+        if (siblingImages.isEmpty()) siblingImages.add(file);
         binding = null;
         textViewer = null;
         imageViewer = ImageViewerBinding.inflate(getLayoutInflater());
         bindActions(imageViewer.actions);
         setContentView(imageViewer.getRoot());
-        imageViewer.title.setText(file.getName());
+        renderImage();
+    }
+
+    private void renderImage() {
+        if (imageViewer == null || siblingImages.isEmpty()) {
+            showBrowser();
+            return;
+        }
+        File file = siblingImages.get(imageIndex);
+        imageViewer.title.setText(siblingImages.size() > 1
+                ? getString(R.string.image_index, imageIndex + 1, siblingImages.size(), file.getName())
+                : file.getName());
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
@@ -298,7 +425,18 @@ public final class MainActivity extends KeyActivity {
         Bitmap bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
         if (bitmap != null) imageViewer.image.setImageBitmap(bitmap);
         else notice(R.string.failed);
-        softKeys(0, null, 0, null, org.argon.keypad.common.R.string.keypad_back, this::showBrowser);
+        softKeys(R.string.delete, () -> confirm(getText(R.string.delete),
+                        getString(R.string.delete_confirm, file.getName()),
+                        getText(R.string.delete), () -> {
+                            file.delete();
+                            siblingImages.remove(imageIndex);
+                            if (siblingImages.isEmpty()) showBrowser();
+                            else {
+                                imageIndex = Math.min(imageIndex, siblingImages.size() - 1);
+                                renderImage();
+                            }
+                        }, getText(org.argon.keypad.common.R.string.keypad_cancel), true),
+                0, null, org.argon.keypad.common.R.string.keypad_back, this::showBrowser);
     }
 
     @Override public void onBackPressed() {
@@ -316,6 +454,17 @@ public final class MainActivity extends KeyActivity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (imageViewer != null) {
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled() && siblingImages.size() > 1) {
+                    imageIndex = (imageIndex + (code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : siblingImages.size() - 1))
+                            % siblingImages.size();
+                    renderImage();
+                }
+                return true;
+            }
+        }
         if (textViewer != null) {
             int code = event.getKeyCode();
             if (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_UP) {

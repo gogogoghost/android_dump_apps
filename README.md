@@ -6,24 +6,27 @@ Shared feature-phone (keypad-first, small-screen) Android apps and standalone Sy
 
 - `common` — shared OrangeOS theme, flat softkeys, D-pad/keypad navigation, multi-tap `KeypadEditText`, unified bottom sheets (`KeypadDialogs`: options with `1–9` quick pick, confirm, input, live slider), Switch row component (`MenuActivity.Item.toggle`), lists, and forms
 - `launcher` — standby screen (OrangeOS citrus mark, large clock, date, events, D-pad quick shortcuts), 3×3 app grid (`1–9` quick launch, move/reorder mode persisted across reboots, uninstall for non-system apps, `App info` → `KeypadSettings`)
-- `settings` — **privileged (`platform`-signed)** feature-phone settings with **zero redirects to stock AOSP Settings**:
-  - `Connections`: Wi-Fi toggle/scan/connect/forget/add hidden network, Bluetooth toggle/live discovery/pair/unpair, Mobile SIM/operator info
-  - `Display`: live brightness slider preview, screen timeout
-  - `Sound`: live ringtone/media/alarm volume sliders, vibrate toggles
-  - `Date and time`: 24-hour & automatic time switches, native time zone picker, manual date/time inputs
-  - `Language`: native locale picker (`LocalePicker.updateLocale`)
-  - `Applications`: full app list + dedicated **`AppDetailsActivity`** (`org.argon.keypad.action.APP_DETAILS`) with hero card, `Open`, `Force stop`, `Uninstall`, live runtime `Permissions` Switch toggles, APK size, package name, SDK levels, install/update timestamps
-  - `Security`: lock keypad now, screen lock status, `ADB debugging` switch, device form factor
-  - `About`: OrangeOS version, model, Android version, build, kernel, IP, storage, memory, battery
+- `settings` — **privileged (`platform`-signed)** complete replacement for stock AOSP Settings (includes `directBootAware` `FallbackHome` and handles all standard `android.settings.*` intents):
+  - `Connections`: Airplane mode toggle, Wi-Fi toggle/scan/connect/forget/add hidden network, Bluetooth toggle/rename/live discovery/pair/unpair, Mobile SIM/operator info
+  - `Display`: live brightness slider preview, auto brightness, screen timeout, live font size scale, vibration feedback
+  - `Sound`: silent mode, live ringtone/media/alarm/call volume sliders, ringtone/notification/alarm tone pickers with live preview, vibrate & keypad tone toggles
+  - `Battery`: level/status, Battery saver toggle, health, temperature, voltage
+  - `Storage`: internal & SD card usage + quick jump to `Files`
+  - `Date and time`: 24-hour & automatic time switches, 18-zone picker with UTC offsets, manual date/time inputs
+  - `Language`: native locale picker (`LocalePicker.updateLocale`, CJK ready)
+  - `Applications`: filter (All/User/System), sort (Name/Size), dedicated **`AppDetailsActivity`** (`Open`, `Force stop`, `Uninstall`, `Clear cache`, `Clear data`, concise runtime `Permissions` Switch toggles, APK metadata)
+  - `Security`: lock keypad now, screen lock status, device form factor
+  - `Developer options` (**unlocked by tapping `Build number` 7 times in `About`**): master toggle, `ADB debugging`, `Stay awake`, animation scales, `Show taps`, `Pointer location`, `Don't keep activities`, memory stats
+  - `About`: OrangeOS version, model, Android version, `Build number` (7-tap unlock), kernel, IP, MAC, uptime, storage, memory, battery, `Options` → Reboot / Reboot to Recovery
 - `phone` — T9-friendly dialer (`0` long-press `+`, `CALL` key)
 - `contacts` — merged contacts with T9/pinyin-initial search and local editing
 - `messages` — SMS inbox, reader, composer with drafts
 - `calendar` — month grid with D-pad day/week navigation and event dots
-- `clock` — alarm, timer, and stopwatch
+- `clock` — alarm, timer (presets + custom minutes), and stopwatch (`HH:MM:SS`)
 - `calculator` — 4-function calculator (`↑+ ↓− ←× →÷`, `#` sign toggle)
-- `files` — file manager (`org.argon.keypad.files`) with text/image viewers, folder create/rename/delete/sort, and read-only `ApkFileProvider` handoff to `installer`
-- `camera` — Camera1 + `SurfaceView` app (`org.argon.keypad.camera`) with orientation fix, flash cycling, resolution picker, self-timer, and last-photo preview/delete
-- `installer` — **privileged (`platform`-signed)** package installer/uninstaller (`org.argon.keypad.installer`) using `PackageInstaller.Session` (handles `ACTION_VIEW` for `file://`/`content://`, `ACTION_INSTALL_PACKAGE` for `content://` only so `PackageManagerService.getRequiredInstallerLPr()` stays satisfied, and `ACTION_DELETE`/`UNINSTALL_PACKAGE` at `priority="100"`)
+- `files` — file manager (`org.argon.keypad.files`) with copy/move/paste, internal/SD switcher, text viewer, multi-image viewer (Left/Right browse + delete), folder create/rename/delete/sort, and read-only `ApkFileProvider` handoff
+- `camera` — Camera1 + `SurfaceView` app (`org.argon.keypad.camera`) with async open, orientation fix, digital zoom (Up/Down), flash cycling (Right), resolution picker, self-timer, and full photo gallery browser (Left/Right + delete)
+- `installer` — **privileged (`platform`-signed)** complete replacement for stock `PackageInstaller` (`org.argon.keypad.installer`): handles `ACTION_VIEW`/`ACTION_INSTALL_PACKAGE` (`file://` & `content://`), `ACTION_DELETE`/`UNINSTALL_PACKAGE`, and OrangeOS runtime permission prompts (`GrantPermissionsActivity` for `REQUEST_PERMISSIONS`)
 - `systemui` — standalone transparent immersive status bar (`28dp`), events panel, form-factor-aware physical lockscreen (`ro.keypad.form_factor=slider|flip|candybar` + `LID_STATE_CHANGED`), and unified power menu (incl. reboot to recovery)
 
 ## Integrating into any LineageOS / AOSP project
@@ -63,7 +66,7 @@ Keep ONE checkout of `android_dumb_apps` (for example `~/project/android_dumb_ap
 ## Notes
 
 - `KeypadSettings`, `KeypadInstaller`, and `KeypadSystemUI` are built as `platform`-signed privileged modules under `/system/priv-app/`.
-- Keep stock `com.android.packageinstaller` installed alongside `KeypadInstaller` so `ACTION_REQUEST_PERMISSIONS` dialogs keep working and `getRequiredInstallerLPr()` sees exactly one `ACTION_INSTALL_PACKAGE` + `file://` handler.
+- Together they completely replace stock `SystemUI`, `TrebuchetGo`, `Settings`, `Camera2`, and `PackageInstaller` with zero remaining stock AOSP UI APKs.
 
 ## Minimum Requirements
 

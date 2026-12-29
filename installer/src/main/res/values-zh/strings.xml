@@ -32,4 +32,17 @@
     <string name="update_meta">v%1$s -> v%2$s · %3$s</string>
     <string name="version_only">v%1$s</string>
     <string name="more_permissions">另有 %1$d 项权限</string>
+    <string name="perm_request_title">权限请求</string>
+    <string name="perm_request_prompt">是否允许该应用访问：</string>
+    <string name="perm_allow">允许</string>
+    <string name="perm_deny">拒绝</string>
+    <string name="perm_read_storage">读取存储</string>
+    <string name="perm_write_storage">写入存储</string>
+    <string name="perm_camera">相机</string>
+    <string name="perm_mic">麦克风</string>
+    <string name="perm_location">位置信息</string>
+    <string name="perm_contacts">通讯录</string>
+    <string name="perm_phone">电话</string>
+    <string name="perm_sms">短信</string>
+    <string name="perm_calendar">日历</string>
 </resources>

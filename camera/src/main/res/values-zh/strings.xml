@@ -22,4 +22,6 @@
     <string name="camera_error">无法打开相机</string>
     <string name="permission_hint">需要相机和存储权限才能拍照。</string>
     <string name="open_files">打开相册目录</string>
+    <string name="opening_camera">正在启动相机…</string>
+    <string name="photo_index">%1$d / %2$d · %3$s</string>
 </resources>
