@@ -40,7 +40,7 @@ public final class KeypadDialogs {
         sheet.title.setVisibility(title == null || title.length() == 0 ? View.GONE : View.VISIBLE);
         sheet.list.setAdapter(new OptionAdapter(inflater, labels));
         int visibleRows = Math.min(labels.length, 5);
-        int rowHeightPx = Math.round(36 * context.getResources().getDisplayMetrics().density);
+        int rowHeightPx = Math.round(40 * context.getResources().getDisplayMetrics().density);
         int padPx = Math.round(6 * context.getResources().getDisplayMetrics().density);
         sheet.list.getLayoutParams().height = visibleRows * rowHeightPx + padPx;
         sheet.list.setOnItemClickListener((parent, row, position, id) -> {

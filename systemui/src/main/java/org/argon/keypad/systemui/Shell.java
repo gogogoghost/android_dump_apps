@@ -196,7 +196,7 @@ public final class Shell {
 
     public Keyguard keyguard() { return keyguard; }
 
-    private int stripHeight() { return Math.round(24 * context.getResources().getDisplayMetrics().density); }
+    private int stripHeight() { return Math.round(28 * context.getResources().getDisplayMetrics().density); }
 
     void showEvents() {
         if (events != null || lockVisible || keyguard.isShowing() || eventsDisabled) return;

@@ -27,6 +27,6 @@
         android:layout_marginHorizontal="8dp" android:layout_marginBottom="6dp"
         android:paddingVertical="4dp" android:gravity="center"
         android:background="@drawable/keypad_pill"
-        android:textColor="@color/keypad_secondary" android:textSize="12sp" android:maxLines="1" />
+        android:textColor="@color/keypad_secondary" android:textSize="14sp" android:maxLines="1" />
     <include android:id="@+id/actions" layout="@layout/keypad_actions" />
 </LinearLayout>

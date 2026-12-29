@@ -27,7 +27,7 @@
                 android:textColor="@color/keypad_primary" />
             <TextView android:id="@+id/state" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="4dp" android:gravity="center"
-                android:textColor="@color/keypad_secondary" android:textSize="13sp" />
+                android:textColor="@color/keypad_secondary" android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
     <include android:id="@+id/actions" layout="@layout/keypad_actions" />

@@ -23,8 +23,8 @@
     </style>
     <style name="KeypadSoftKey" parent="KeypadButton">
         <item name="android:focusable">false</item>
-        <item name="android:minHeight">32dp</item>
-        <item name="android:textSize">12sp</item>
+        <item name="android:minHeight">36dp</item>
+        <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/keypad_softbar_text</item>
         <item name="android:maxLines">1</item>
@@ -33,12 +33,12 @@
     </style>
     <style name="KeypadCompactTitle">
         <item name="android:gravity">center_vertical|start</item>
-        <item name="android:minHeight">36dp</item>
+        <item name="android:minHeight">38dp</item>
         <item name="android:paddingStart">12dp</item>
         <item name="android:paddingEnd">12dp</item>
         <item name="android:background">@drawable/keypad_header_bar</item>
         <item name="android:textColor">@color/keypad_primary</item>
-        <item name="android:textSize">17sp</item>
+        <item name="android:textSize">18sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:accessibilityHeading">true</item>
         <item name="android:maxLines">1</item>

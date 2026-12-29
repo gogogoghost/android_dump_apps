@@ -14,16 +14,16 @@
             <TextView android:id="@+id/app_label" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:layout_marginTop="10dp"
                 android:gravity="center" android:textColor="@color/keypad_primary"
-                android:textSize="16sp" android:fontFamily="sans-serif-medium"
+                android:textSize="18sp" android:fontFamily="sans-serif-medium"
                 android:maxLines="2" android:ellipsize="end" />
             <TextView android:id="@+id/meta" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:layout_marginTop="3dp"
                 android:gravity="center" android:textColor="@color/keypad_muted"
-                android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
             <TextView android:id="@+id/badge" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_marginTop="8dp"
                 android:paddingHorizontal="10dp" android:paddingVertical="3dp"
-                android:textSize="10sp" android:fontFamily="sans-serif-medium"
+                android:textSize="12sp" android:fontFamily="sans-serif-medium"
                 android:visibility="gone" />
             <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -36,10 +36,10 @@
                 android:background="@drawable/keypad_card">
                 <TextView android:id="@+id/section_title" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:textColor="@color/keypad_muted"
-                    android:textSize="10sp" android:fontFamily="sans-serif-medium" />
+                    android:textSize="12sp" android:fontFamily="sans-serif-medium" />
                 <TextView android:id="@+id/detail" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:layout_marginTop="4dp"
-                    android:textColor="@color/keypad_secondary" android:textSize="11sp"
+                    android:textColor="@color/keypad_secondary" android:textSize="13sp"
                     android:lineSpacingMultiplier="1.25" />
             </LinearLayout>
         </LinearLayout>

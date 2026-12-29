@@ -12,7 +12,7 @@
             android:fontFamily="sans-serif-light" android:textColor="@color/keypad_primary" />
         <TextClock android:id="@+id/date" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="2dp" android:gravity="center"
-            android:textColor="@color/keypad_secondary" android:textSize="13sp" />
+            android:textColor="@color/keypad_secondary" android:textSize="15sp" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="16dp" android:paddingHorizontal="12dp" android:paddingVertical="9dp"
             android:orientation="horizontal" android:gravity="center"
@@ -21,7 +21,7 @@
                 android:layout_marginEnd="6dp" android:src="@drawable/keypad_ic_lock"
                 android:tint="@color/keypad_accent" android:importantForAccessibility="no" />
             <TextView android:id="@+id/prompt" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium" android:textColor="@color/keypad_primary" android:textSize="14sp" />
+                android:fontFamily="sans-serif-medium" android:textColor="@color/keypad_primary" android:textSize="15sp" />
         </LinearLayout>
         <org.argon.keypad.common.KeypadEditText android:id="@+id/credential" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:minHeight="38dp" android:gravity="center"
