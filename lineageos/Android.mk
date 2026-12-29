@@ -11,6 +11,7 @@ ifneq ($(strip $(ANDROID_DUMB_APPS_APK_DIR)),)
 LOCAL_PATH := $(dir $(lastword $(MAKEFILE_LIST)))
 ANDROID_DUMB_APPS_MK_DIR := $(patsubst %/,%,$(LOCAL_PATH))
 ANDROID_DUMB_APPS_INCLUDE_SYSTEMUI ?= true
+ANDROID_DUMB_APPS_INCLUDE_INSTALLER ?= true
 ANDROID_DUMB_APPS_INCLUDE_CONTACTS_PERMS ?= true
 
 define dumb-app-apk
@@ -37,6 +38,10 @@ $(eval $(call dumb-app-apk,KeypadFiles,files,testkey,))
 
 ifeq ($(ANDROID_DUMB_APPS_INCLUDE_SYSTEMUI),true)
 $(eval $(call dumb-app-apk,KeypadSystemUI,systemui,platform,true))
+endif
+
+ifeq ($(ANDROID_DUMB_APPS_INCLUDE_INSTALLER),true)
+$(eval $(call dumb-app-apk,KeypadInstaller,installer,platform,true))
 endif
 
 ifeq ($(ANDROID_DUMB_APPS_INCLUDE_CONTACTS_PERMS),true)

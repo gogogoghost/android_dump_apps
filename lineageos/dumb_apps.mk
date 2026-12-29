@@ -16,6 +16,10 @@ ifneq ($(ANDROID_DUMB_APPS_INCLUDE_SYSTEMUI),false)
 PRODUCT_PACKAGES += KeypadSystemUI
 endif
 
+ifneq ($(ANDROID_DUMB_APPS_INCLUDE_INSTALLER),false)
+PRODUCT_PACKAGES += KeypadInstaller
+endif
+
 ifneq ($(ANDROID_DUMB_APPS_INCLUDE_CONTACTS_PERMS),false)
 PRODUCT_PACKAGES += default-permissions-contacts.xml
 endif

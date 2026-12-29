@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">Package Installer</string>
+    <string name="install_title">Install app</string>
+    <string name="uninstall_title">Uninstall app</string>
+    <string name="install">Install</string>
+    <string name="uninstall">Uninstall</string>
+    <string name="open">Open</string>
+    <string name="done">Done</string>
+    <string name="loading_apk">Reading package…</string>
+    <string name="installing">Installing…</string>
+    <string name="uninstalling">Uninstalling…</string>
+    <string name="badge_new">New app</string>
+    <string name="badge_update">Update</string>
+    <string name="badge_remove">Remove app</string>
+    <string name="permissions">Permissions</string>
+    <string name="no_permissions">No special permissions</string>
+    <string name="installed_ok">Installed</string>
+    <string name="uninstalled_ok">Uninstalled</string>
+    <string name="install_failed">Install failed</string>
+    <string name="uninstall_failed">Uninstall failed</string>
+    <string name="parse_failed">Could not read APK file</string>
+    <string name="system_app">System apps cannot be uninstalled</string>
+    <string name="err_conflict">Incompatible signature or package conflict</string>
+    <string name="err_storage">Insufficient storage</string>
+    <string name="err_invalid">Invalid or corrupted APK</string>
+    <string name="err_incompatible">Incompatible with this device</string>
+    <string name="err_blocked">Blocked by system policy</string>
+    <string name="err_aborted">Operation cancelled</string>
+    <string name="err_unknown">Error code %1$d</string>
+    <string name="uninstall_prompt">App data will be removed from this device.</string>
+    <string name="package_meta">v%1$s · %2$s</string>
+    <string name="update_meta">v%1$s -> v%2$s · %3$s</string>
+    <string name="version_only">v%1$s</string>
+    <string name="more_permissions">+%1$d more</string>
+</resources>

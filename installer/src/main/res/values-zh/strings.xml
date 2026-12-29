@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">应用安装器</string>
+    <string name="install_title">安装应用</string>
+    <string name="uninstall_title">卸载应用</string>
+    <string name="install">安装</string>
+    <string name="uninstall">卸载</string>
+    <string name="open">打开</string>
+    <string name="done">完成</string>
+    <string name="loading_apk">正在读取安装包…</string>
+    <string name="installing">正在安装…</string>
+    <string name="uninstalling">正在卸载…</string>
+    <string name="badge_new">新应用</string>
+    <string name="badge_update">更新应用</string>
+    <string name="badge_remove">移除应用</string>
+    <string name="permissions">所需权限</string>
+    <string name="no_permissions">无特殊权限</string>
+    <string name="installed_ok">安装完成</string>
+    <string name="uninstalled_ok">已卸载</string>
+    <string name="install_failed">安装失败</string>
+    <string name="uninstall_failed">卸载失败</string>
+    <string name="parse_failed">无法读取 APK 文件</string>
+    <string name="system_app">系统应用无法卸载</string>
+    <string name="err_conflict">签名不一致或包名冲突</string>
+    <string name="err_storage">存储空间不足</string>
+    <string name="err_invalid">安装包损坏或无效</string>
+    <string name="err_incompatible">与当前设备不兼容</string>
+    <string name="err_blocked">被系统策略阻止</string>
+    <string name="err_aborted">操作已取消</string>
+    <string name="err_unknown">错误码 %1$d</string>
+    <string name="uninstall_prompt">卸载后将移除该应用的数据。</string>
+    <string name="package_meta">v%1$s · %2$s</string>
+    <string name="update_meta">v%1$s -> v%2$s · %3$s</string>
+    <string name="version_only">v%1$s</string>
+    <string name="more_permissions">另有 %1$d 项权限</string>
+</resources>

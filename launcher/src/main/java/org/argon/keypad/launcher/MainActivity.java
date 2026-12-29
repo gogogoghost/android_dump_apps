@@ -257,7 +257,12 @@ public final class MainActivity extends KeyActivity {
     private void confirmUninstall(String pkg, CharSequence label) {
         confirm(getText(R.string.uninstall), getString(R.string.uninstall_confirm, label),
                 getText(R.string.uninstall),
-                () -> open(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg))),
+                () -> {
+                    Intent intent = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg));
+                    Intent preferred = new Intent(intent).setPackage("org.argon.keypad.installer");
+                    if (preferred.resolveActivity(getPackageManager()) != null) open(preferred);
+                    else open(intent);
+                },
                 getText(org.argon.keypad.common.R.string.keypad_cancel), true);
     }
 

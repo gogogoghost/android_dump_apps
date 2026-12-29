@@ -200,7 +200,9 @@ public final class MainActivity extends KeyActivity {
             Intent intent = new Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            open(intent);
+            Intent preferred = new Intent(intent).setPackage("org.argon.keypad.installer");
+            if (preferred.resolveActivity(getPackageManager()) != null) open(preferred);
+            else open(intent);
         } catch (IOException exception) {
             notice(R.string.failed);
         }
