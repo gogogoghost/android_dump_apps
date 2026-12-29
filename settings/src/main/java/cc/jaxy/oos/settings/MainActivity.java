@@ -330,9 +330,7 @@ public final class MainActivity extends MenuActivity {
                 : wifiPart != null ? wifiPart : btPart;
         int br = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 127);
         AudioManager audio = getSystemService(AudioManager.class);
-        String sndSummary = audio == null ? null : getString(R.string.volume_level,
-                audio.getStreamVolume(AudioManager.STREAM_RING),
-                audio.getStreamMaxVolume(AudioManager.STREAM_RING));
+        String sndSummary = soundSummary(audio);
         String battSummary = batteryBrief();
         String storageSummary = internalStorageBrief();
         boolean is24 = DateFormat.is24HourFormat(this);
@@ -345,9 +343,9 @@ public final class MainActivity extends MenuActivity {
         List<Item> rows = new ArrayList<>();
         rows.add(new Item(keypad_ic_network, getText(R.string.connectivity), netSummary, () -> showPage(R.string.connectivity)));
         rows.add(new Item(keypad_ic_display, getText(R.string.display), percent(br), () -> showPage(R.string.display)));
-        rows.add(new Item(keypad_ic_edit, getText(R.string.home_shortcuts),
-                getText(R.string.home_shortcuts_summary),
-                () -> open(new Intent("cc.jaxy.oos.action.HOME_SHORTCUTS"))));
+        rows.add(new Item(keypad_ic_edit, getText(R.string.home_settings),
+                getText(R.string.home_settings_summary),
+                () -> open(new Intent("cc.jaxy.oos.action.LAUNCHER_OPTIONS"))));
         rows.add(new Item(keypad_ic_volume, getText(R.string.sound), sndSummary, () -> showPage(R.string.sound)));
         rows.add(new Item(keypad_ic_battery, getText(R.string.battery), battSummary, () -> showPage(R.string.battery)));
         rows.add(new Item(keypad_ic_storage, getText(R.string.storage), storageSummary, () -> showPage(R.string.storage)));
@@ -886,12 +884,27 @@ public final class MainActivity extends MenuActivity {
         }
     }
 
+    private String soundSummary(AudioManager audio) {
+        if (audio == null) return null;
+        int mode = audio.getRingerMode();
+        if (mode == AudioManager.RINGER_MODE_SILENT) return getString(R.string.sound_mode_silent);
+        if (mode == AudioManager.RINGER_MODE_VIBRATE) return getString(R.string.sound_mode_vibrate);
+        int cur = audio.getStreamVolume(AudioManager.STREAM_RING);
+        int max = Math.max(1, audio.getStreamMaxVolume(AudioManager.STREAM_RING));
+        return getString(R.string.sound_mode_ring, Math.round(cur * 100f / max));
+    }
+
+    private String volumePercent(int level, int max) {
+        if (level <= 0) return getString(R.string.sound_muted);
+        return getString(R.string.percent, Math.round(level * 100f / Math.max(1, max)));
+    }
+
     private Item volume(AudioManager audio, int title, int stream) {
         int current = audio.getStreamVolume(stream);
         int max = audio.getStreamMaxVolume(stream);
-        return new Item(keypad_ic_volume, getText(title), getString(R.string.volume_level, current, max), () ->
+        return new Item(keypad_ic_volume, getText(title), volumePercent(current, max), () ->
                 slider(getText(title), 0, max, current, 1,
-                        level -> getString(R.string.volume_level, level, max),
+                        level -> volumePercent(level, max),
                         level -> {
                             try { audio.setStreamVolume(stream, level, AudioManager.FLAG_PLAY_SOUND); }
                             catch (SecurityException ignored) { }

@@ -37,8 +37,8 @@
     <string name="no_sim">No SIM</string>
 
     <string name="display">Display</string>
-    <string name="home_shortcuts">Home shortcuts</string>
-    <string name="home_shortcuts_summary">Soft keys &amp; arrow keys</string>
+    <string name="home_settings">Home screen</string>
+    <string name="home_settings_summary">Wallpaper, shortcuts &amp; layout</string>
     <string name="auto_brightness">Auto brightness</string>
     <string name="brightness">Brightness</string>
     <string name="screen_timeout">Screen timeout</string>
@@ -61,6 +61,10 @@
     <string name="notification_sound">Notification sound</string>
     <string name="alarm_sound">Alarm sound</string>
     <string name="sound_silent">Silent</string>
+    <string name="sound_muted">Muted</string>
+    <string name="sound_mode_silent">Silent</string>
+    <string name="sound_mode_vibrate">Vibrate</string>
+    <string name="sound_mode_ring">Ring · %1$d%%</string>
     <string name="vibrate_ring">Vibrate for calls</string>
     <string name="keypad_sounds">Keypad tones</string>
     <string name="volume_level">%1$d / %2$d</string>

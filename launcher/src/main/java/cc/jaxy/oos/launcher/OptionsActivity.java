@@ -38,6 +38,7 @@ public final class OptionsActivity extends MenuActivity {
     private static final File SYSFS_TORCH = new File("/sys/class/leds/flashlight/brightness");
 
     private int page = PAGE_MAIN;
+    private boolean settingsOnly;
     private int mainSel;
     private int wpSel;
     private int sourceSel;
@@ -53,7 +54,8 @@ public final class OptionsActivity extends MenuActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         emptyIcon(cc.jaxy.oos.common.R.drawable.keypad_ic_info);
-        initTorch();
+        settingsOnly = "cc.jaxy.oos.action.LAUNCHER_OPTIONS".equals(getIntent().getAction());
+        if (!settingsOnly) initTorch();
         if (state != null) {
             page = state.getInt("page", PAGE_MAIN);
             mainSel = state.getInt("mainSel", 0);
@@ -173,20 +175,22 @@ public final class OptionsActivity extends MenuActivity {
     }
 
     private void renderMain() {
-        heading(getText(R.string.options));
+        heading(getText(settingsOnly ? R.string.home_settings : R.string.options));
         List<Item> rows = new ArrayList<>();
-        rows.add(new Item(cc.jaxy.oos.common.R.drawable.keypad_ic_bell,
-                getText(R.string.notifications),
-                getText(R.string.opt_notifications_summary),
-                () -> {
-                    systemUiCommand("cc.jaxy.oos.action.EVENTS");
-                    finish();
-                }));
-        if (torchAvailable()) {
-            rows.add(Item.toggle(cc.jaxy.oos.common.R.drawable.keypad_ic_display,
-                    getText(R.string.shortcut_flashlight),
-                    getText(torchOn ? R.string.state_on : R.string.state_off),
-                    torchOn, this::toggleTorch));
+        if (!settingsOnly) {
+            rows.add(new Item(cc.jaxy.oos.common.R.drawable.keypad_ic_bell,
+                    getText(R.string.notifications),
+                    getText(R.string.opt_notifications_summary),
+                    () -> {
+                        systemUiCommand("cc.jaxy.oos.action.EVENTS");
+                        finish();
+                    }));
+            if (torchAvailable()) {
+                rows.add(Item.toggle(cc.jaxy.oos.common.R.drawable.keypad_ic_display,
+                        getText(R.string.shortcut_flashlight),
+                        getText(torchOn ? R.string.state_on : R.string.state_off),
+                        torchOn, this::toggleTorch));
+            }
         }
         rows.add(new Item(cc.jaxy.oos.common.R.drawable.keypad_ic_display,
                 getText(R.string.wallpaper),
@@ -222,20 +226,22 @@ public final class OptionsActivity extends MenuActivity {
                     render();
                     selection(0);
                 }));
-        rows.add(new Item(R.drawable.icon_settings,
-                getText(R.string.settings),
-                getText(R.string.opt_settings_summary),
-                () -> {
-                    String pkg = HomeShortcuts.PREFIX + "settings";
-                    open(Intent.makeMainActivity(new ComponentName(pkg, pkg + ".MainActivity")));
-                }));
-        rows.add(new Item(cc.jaxy.oos.common.R.drawable.keypad_ic_lock,
-                getText(R.string.lock),
-                null,
-                () -> {
-                    systemUiCommand("cc.jaxy.oos.action.LOCK");
-                    finish();
-                }));
+        if (!settingsOnly) {
+            rows.add(new Item(R.drawable.icon_settings,
+                    getText(R.string.settings),
+                    getText(R.string.opt_settings_summary),
+                    () -> {
+                        String pkg = HomeShortcuts.PREFIX + "settings";
+                        open(Intent.makeMainActivity(new ComponentName(pkg, pkg + ".MainActivity")));
+                    }));
+            rows.add(new Item(cc.jaxy.oos.common.R.drawable.keypad_ic_lock,
+                    getText(R.string.lock),
+                    null,
+                    () -> {
+                        systemUiCommand("cc.jaxy.oos.action.LOCK");
+                        finish();
+                    }));
+        }
         show(rows, cc.jaxy.oos.common.R.string.keypad_unavailable);
     }
 

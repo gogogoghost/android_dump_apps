@@ -13,6 +13,7 @@
     <string name="settings">设置</string>
     <string name="lock">锁定键盘</string>
     <string name="home_shortcuts">首页快捷键</string>
+    <string name="home_settings">桌面设置</string>
     <string name="shortcut_soft_left">左功能键</string>
     <string name="shortcut_soft_right">右功能键</string>
     <string name="shortcut_dpad_up">上方向键</string>
