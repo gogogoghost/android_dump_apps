@@ -1,4 +1,4 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <corners android:topLeftRadius="14dp" android:topRightRadius="14dp" />
-    <solid android:color="#171B22" />
+    <solid android:color="@color/keypad_softbar_bg" />
 </shape>

@@ -31,6 +31,7 @@ import java.util.Map;
 import cc.jaxy.oos.common.KeyActivity;
 import cc.jaxy.oos.common.KeyNavigation;
 import cc.jaxy.oos.launcher.databinding.AppGridBinding;
+import cc.jaxy.oos.launcher.databinding.AppRowBinding;
 import cc.jaxy.oos.launcher.databinding.AppTileBinding;
 import cc.jaxy.oos.launcher.databinding.StandbyBinding;
 
@@ -314,7 +315,28 @@ public final class MainActivity extends KeyActivity {
             if (movingIndex >= 0) finishMove();
             else launch(gridApps, position);
         });
+        grid.grid.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int pos, long id) {
+                selection = pos;
+                updateGridCounter(pos);
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
         refreshGrid();
+    }
+
+    private int currentCols() {
+        return LauncherPrefs.isListLayout(this) ? 1 : GRID_COLS;
+    }
+
+    private void updateGridCounter(int pos) {
+        if (grid == null) return;
+        if (gridApps.isEmpty()) {
+            grid.counter.setText("");
+        } else {
+            int clamped = Math.max(0, Math.min(pos, gridApps.size() - 1));
+            grid.counter.setText((clamped + 1) + "/" + gridApps.size());
+        }
     }
 
     private void refreshGrid() {
@@ -322,8 +344,18 @@ public final class MainActivity extends KeyActivity {
         appIconCache.clear();
         gridApps = installedApps();
         selection = Math.max(0, Math.min(selection, Math.max(0, gridApps.size() - 1)));
+        boolean isList = LauncherPrefs.isListLayout(this);
+        float d = getResources().getDisplayMetrics().density;
+        grid.grid.setNumColumns(isList ? 1 : GRID_COLS);
+        grid.grid.setHorizontalSpacing(Math.round((isList ? 0 : 4) * d));
+        grid.grid.setVerticalSpacing(Math.round((isList ? 1 : 2) * d));
+        int hPad = Math.round((isList ? 4 : 6) * d);
+        int vPad = Math.round(4 * d);
+        grid.grid.setPadding(hPad, vPad, hPad, vPad);
         grid.title.setText(R.string.menu);
+        grid.grid.setAdapter(adapter);
         adapter.notifyDataSetChanged();
+        updateGridCounter(selection);
         softKeys(R.string.options, () -> showAppOptions(gridApps), R.string.open,
                 gridApps.isEmpty() ? null : () -> launch(gridApps, selectedPosition()),
                 cc.jaxy.oos.common.R.string.keypad_back, this::onBackPressed);
@@ -414,6 +446,14 @@ public final class MainActivity extends KeyActivity {
             Intent details = new Intent("cc.jaxy.oos.action.APP_DETAILS", Uri.parse("package:" + pkg));
             if (details.resolveActivity(getPackageManager()) != null) open(details);
             else appInfo(pkg);
+        });
+        boolean isList = LauncherPrefs.isListLayout(this);
+        labels.add(getText(isList ? R.string.opt_switch_to_grid : R.string.opt_switch_to_list));
+        actions.add(() -> {
+            selection = pos;
+            LauncherPrefs.setMenuLayout(this,
+                    isList ? LauncherPrefs.LAYOUT_GRID : LauncherPrefs.LAYOUT_LIST);
+            refreshGrid();
         });
         if (!loadSavedOrder().isEmpty()) {
             labels.add(getText(R.string.reset_order));
@@ -541,10 +581,11 @@ public final class MainActivity extends KeyActivity {
             if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
                     || code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
                 if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                    int cols = currentCols();
                     if (code == KeyEvent.KEYCODE_DPAD_LEFT) moveStep(-1);
                     else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) moveStep(1);
-                    else if (code == KeyEvent.KEYCODE_DPAD_UP) moveStep(-GRID_COLS);
-                    else moveStep(GRID_COLS);
+                    else if (code == KeyEvent.KEYCODE_DPAD_UP) moveStep(-cols);
+                    else moveStep(cols);
                 }
                 return true;
             }
@@ -607,48 +648,71 @@ public final class MainActivity extends KeyActivity {
         @Override public int getCount() { return gridApps.size(); }
         @Override public ResolveInfo getItem(int position) { return gridApps.get(position); }
         @Override public long getItemId(int position) { return position; }
+        @Override public int getViewTypeCount() { return 2; }
+        @Override public int getItemViewType(int position) {
+            return LauncherPrefs.isListLayout(MainActivity.this) ? 1 : 0;
+        }
         @Override public View getView(int position, View view, ViewGroup parent) {
-            AppTileBinding tile;
-            if (view == null) {
-                tile = AppTileBinding.inflate(getLayoutInflater(), parent, false);
-                tile.getRoot().setTag(tile);
+            boolean isList = LauncherPrefs.isListLayout(MainActivity.this);
+            View root;
+            android.widget.ImageView iconView;
+            android.widget.TextView labelView;
+            android.widget.TextView slotView;
+            if (isList) {
+                AppRowBinding row = (view != null && view.getTag() instanceof AppRowBinding)
+                        ? (AppRowBinding) view.getTag()
+                        : AppRowBinding.inflate(getLayoutInflater(), parent, false);
+                row.getRoot().setTag(row);
+                root = row.getRoot();
+                iconView = row.icon;
+                labelView = row.label;
+                slotView = row.slot;
             } else {
-                tile = (AppTileBinding) view.getTag();
+                AppTileBinding tile = (view != null && view.getTag() instanceof AppTileBinding)
+                        ? (AppTileBinding) view.getTag()
+                        : AppTileBinding.inflate(getLayoutInflater(), parent, false);
+                tile.getRoot().setTag(tile);
+                root = tile.getRoot();
+                iconView = tile.icon;
+                labelView = tile.label;
+                slotView = tile.slot;
             }
             ResolveInfo app = getItem(position);
             int index = defaultPriority(app);
+            int iconDp = isList ? 28 : 42;
+            int iconPadDp = isList ? 5 : 8;
             if (index < ICONS.length) {
-                int pad = Math.round(7 * getResources().getDisplayMetrics().density);
-                tile.icon.setPadding(pad, pad, pad, pad);
-                tile.icon.setBackgroundResource(R.drawable.app_icon_bg);
-                tile.icon.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENTS[index]));
-                tile.icon.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-                tile.icon.setImageResource(ICONS[index]);
-                tile.icon.setColorFilter(0xFFFFFFFF);
+                int pad = Math.round(iconPadDp * getResources().getDisplayMetrics().density);
+                iconView.setPadding(pad, pad, pad, pad);
+                iconView.setBackgroundResource(R.drawable.app_icon_bg);
+                iconView.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENTS[index]));
+                iconView.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+                iconView.setImageResource(ICONS[index]);
+                iconView.setColorFilter(0xFFFFFFFF);
             } else {
-                tile.icon.setPadding(0, 0, 0, 0);
-                tile.icon.setBackground(null);
-                tile.icon.setBackgroundTintList(null);
-                tile.icon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-                tile.icon.clearColorFilter();
-                String pkg = app.activityInfo.packageName;
+                iconView.setPadding(0, 0, 0, 0);
+                iconView.setBackground(null);
+                iconView.setBackgroundTintList(null);
+                iconView.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                iconView.clearColorFilter();
+                String pkg = app.activityInfo.packageName + ":" + iconDp;
                 android.graphics.drawable.Drawable icon = appIconCache.get(pkg);
                 if (icon == null) {
-                    icon = AppIcons.renderAppIcon(MainActivity.this, app, 36, 8f);
+                    icon = AppIcons.renderAppIcon(MainActivity.this, app, iconDp, isList ? 6f : 9f);
                     if (icon != null) appIconCache.put(pkg, icon);
                 }
-                tile.icon.setImageDrawable(icon);
+                iconView.setImageDrawable(icon);
             }
             if (position == movingIndex) {
-                tile.getRoot().setBackgroundResource(R.drawable.launcher_tile_moving);
+                root.setBackgroundResource(R.drawable.launcher_tile_moving);
             } else {
-                tile.getRoot().setBackgroundResource(R.drawable.launcher_tile);
+                root.setBackgroundResource(R.drawable.launcher_tile);
             }
-            tile.label.setText(app.loadLabel(getPackageManager()));
+            labelView.setText(app.loadLabel(getPackageManager()));
             boolean showNum = position < 9 && LauncherPrefs.showAppNumbers(MainActivity.this);
-            tile.slot.setText(showNum ? Integer.toString(position + 1) : "");
-            tile.slot.setVisibility(showNum ? View.VISIBLE : View.GONE);
-            return tile.getRoot();
+            slotView.setText(showNum ? Integer.toString(position + 1) : "");
+            slotView.setVisibility(showNum ? View.VISIBLE : View.GONE);
+            return root;
         }
     }
 }

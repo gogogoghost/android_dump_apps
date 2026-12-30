@@ -30,9 +30,13 @@ final class LauncherPrefs {
     private static final String KEY_WP_DIM = "wp_dim";
     private static final String KEY_WP_VERSION = "wp_version";
 
+    static final String LAYOUT_GRID = "grid";
+    static final String LAYOUT_LIST = "list";
+
     private static final String KEY_SHOW_LOGO = "show_logo";
     private static final String KEY_SHOW_SHORTCUT_BAR = "show_shortcut_bar";
     private static final String KEY_SHOW_APP_NUMBERS = "show_app_numbers";
+    private static final String KEY_MENU_LAYOUT = "menu_layout";
 
     static final class ColorPreset {
         final int color;
@@ -245,11 +249,25 @@ final class LauncherPrefs {
     }
 
     static boolean showAppNumbers(Context context) {
-        return prefs(context).getBoolean(KEY_SHOW_APP_NUMBERS, true);
+        return prefs(context).getBoolean(KEY_SHOW_APP_NUMBERS, false);
     }
 
     static void setShowAppNumbers(Context context, boolean show) {
         prefs(context).edit().putBoolean(KEY_SHOW_APP_NUMBERS, show).apply();
+    }
+
+    static String menuLayout(Context context) {
+        String value = prefs(context).getString(KEY_MENU_LAYOUT, LAYOUT_GRID);
+        return LAYOUT_LIST.equals(value) ? LAYOUT_LIST : LAYOUT_GRID;
+    }
+
+    static boolean isListLayout(Context context) {
+        return LAYOUT_LIST.equals(menuLayout(context));
+    }
+
+    static void setMenuLayout(Context context, String layout) {
+        prefs(context).edit().putString(KEY_MENU_LAYOUT,
+                LAYOUT_LIST.equals(layout) ? LAYOUT_LIST : LAYOUT_GRID).apply();
     }
 
     static boolean hasCustomAppOrder(Context context) {

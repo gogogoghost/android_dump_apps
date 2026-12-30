@@ -1,20 +1,21 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@color/keypad_background" android:orientation="vertical">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="36dp"
+    <LinearLayout android:layout_width="match_parent" android:layout_height="30dp"
         android:background="@drawable/keypad_header_bar" android:orientation="horizontal"
         android:gravity="center_vertical" android:paddingHorizontal="10dp">
-        <ImageView android:layout_width="18dp" android:layout_height="18dp"
-            android:src="@drawable/ic_orange_citrus" android:importantForAccessibility="no" />
-        <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="7dp" android:text="@string/menu"
-            android:textColor="@color/keypad_primary" android:textSize="18sp"
-            android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="@string/menu"
+            android:textColor="@color/keypad_primary" android:textSize="16sp"
+            android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/counter" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="@color/keypad_muted" android:textSize="12sp"
+            android:fontFamily="sans-serif-medium" android:importantForAccessibility="no" />
     </LinearLayout>
     <GridView android:id="@+id/grid" android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1" android:numColumns="3" android:stretchMode="columnWidth"
-        android:paddingHorizontal="7dp" android:paddingVertical="7dp" android:clipToPadding="false"
-        android:verticalSpacing="6dp" android:horizontalSpacing="5dp" android:scrollbars="none"
+        android:paddingHorizontal="6dp" android:paddingVertical="4dp" android:clipToPadding="false"
+        android:verticalSpacing="2dp" android:horizontalSpacing="4dp" android:scrollbars="none"
         android:gravity="center" android:listSelector="@drawable/keypad_soft_focus"
         android:defaultFocusHighlightEnabled="false" />
     <include android:id="@+id/actions" layout="@layout/keypad_actions" />

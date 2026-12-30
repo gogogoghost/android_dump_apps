@@ -9,6 +9,6 @@
         <shape><corners android:radius="10dp" /><solid android:color="#362214" /></shape>
     </item>
     <item>
-        <shape><corners android:radius="10dp" /><solid android:color="#191D24" /></shape>
+        <color android:color="@android:color/transparent" />
     </item>
 </selector>

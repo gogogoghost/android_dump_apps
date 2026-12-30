@@ -4,7 +4,7 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@color/keypad_header</item>
         <item name="android:colorAccent">@color/keypad_accent</item>
-        <item name="android:colorBackgroundFloating">@color/keypad_surface</item>
+        <item name="android:colorBackgroundFloating">@color/keypad_softbar_bg</item>
         <item name="android:textColorPrimary">@color/keypad_primary</item>
         <item name="android:textColorSecondary">@color/keypad_secondary</item>
         <item name="android:fontFamily">sans</item>

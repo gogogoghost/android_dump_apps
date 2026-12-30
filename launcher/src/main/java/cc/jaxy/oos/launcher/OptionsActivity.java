@@ -468,9 +468,18 @@ public final class OptionsActivity extends MenuActivity {
 
     private void renderAppMenuSettings() {
         heading(getText(R.string.opt_app_menu));
+        boolean isList = LauncherPrefs.isListLayout(this);
         boolean nums = LauncherPrefs.showAppNumbers(this);
         boolean hasOrder = LauncherPrefs.hasCustomAppOrder(this);
         List<Item> rows = new ArrayList<>();
+        rows.add(new Item(cc.jaxy.oos.common.R.drawable.keypad_ic_apps,
+                getText(R.string.opt_menu_layout),
+                getText(isList ? R.string.opt_layout_list : R.string.opt_layout_grid),
+                () -> {
+                    LauncherPrefs.setMenuLayout(this,
+                            isList ? LauncherPrefs.LAYOUT_GRID : LauncherPrefs.LAYOUT_LIST);
+                    renderAppMenuSettings();
+                }));
         rows.add(Item.toggle(cc.jaxy.oos.common.R.drawable.keypad_ic_apps,
                 getText(R.string.opt_show_app_numbers),
                 getText(nums ? R.string.state_on : R.string.state_off),
@@ -499,7 +508,9 @@ public final class OptionsActivity extends MenuActivity {
     }
 
     private String appMenuSummary() {
-        return getString(LauncherPrefs.showAppNumbers(this)
+        String layout = getString(LauncherPrefs.isListLayout(this)
+                ? R.string.opt_layout_list : R.string.opt_layout_grid);
+        return layout + " · " + getString(LauncherPrefs.showAppNumbers(this)
                 ? R.string.opt_app_numbers_on : R.string.opt_app_numbers_off);
     }
 
