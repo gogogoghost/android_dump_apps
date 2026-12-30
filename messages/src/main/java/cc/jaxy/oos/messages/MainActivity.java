@@ -1,7 +1,10 @@
 package cc.jaxy.oos.messages;
 
 import android.Manifest;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
@@ -20,6 +23,9 @@ public final class MainActivity extends MenuActivity {
     private static final int MESSAGE = cc.jaxy.oos.common.R.drawable.keypad_ic_message;
     private static final int EDIT = cc.jaxy.oos.common.R.drawable.keypad_ic_edit;
     private static final int OPTIONS = cc.jaxy.oos.common.R.string.keypad_options;
+    private final BroadcastReceiver smsUpdated = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { reload(); }
+    };
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -40,7 +46,16 @@ public final class MainActivity extends MenuActivity {
         }
     }
 
-    @Override protected void onResume() { super.onResume(); reload(); }
+    @Override protected void onResume() {
+        super.onResume();
+        registerReceiver(smsUpdated, new IntentFilter(SmsEvents.UPDATED));
+        reload();
+    }
+
+    @Override protected void onPause() {
+        unregisterReceiver(smsUpdated);
+        super.onPause();
+    }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(request, permissions, grants);
@@ -95,7 +110,8 @@ public final class MainActivity extends MenuActivity {
         List<Item> rows = new ArrayList<>();
         Map<String, String> nameCache = new HashMap<>();
         boolean canLookup = allowed(Manifest.permission.READ_CONTACTS);
-        String[] columns = {Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE};
+        String[] columns = {Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY,
+                Telephony.Sms.DATE, Telephony.Sms.READ, Telephony.Sms.TYPE};
         try (Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI, columns, null, null, Telephony.Sms.DATE + " DESC")) {
             if (cursor == null) return rows;
             while (rows.size() < 100 && cursor.moveToNext()) {
@@ -103,13 +119,17 @@ public final class MainActivity extends MenuActivity {
                 String sender = cursor.getString(1);
                 String body = cursor.getString(2);
                 long date = cursor.getLong(3);
+                boolean unread = cursor.getInt(4) == 0;
+                int type = cursor.getInt(5);
                 String displaySender = TextUtils.isEmpty(sender) ? getString(R.string.unknown_sender)
                         : canLookup ? lookupName(sender, nameCache) : sender;
+                String title = unread ? "● " + displaySender : displaySender;
                 CharSequence time = DateUtils.formatDateTime(this, date,
                         DateUtils.isToday(date) ? DateUtils.FORMAT_SHOW_TIME
                                 : DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_MONTH);
-                String summary = time + " · " + (body == null ? "" : body);
-                rows.add(new Item(MESSAGE, displaySender, summary,
+                String prefix = type == Telephony.Sms.MESSAGE_TYPE_SENT ? "↗ " : "";
+                String summary = time + " · " + prefix + (body == null ? "" : body);
+                rows.add(new Item(MESSAGE, title, summary,
                         () -> open(new Intent(this, MessageActivity.class)
                                 .putExtra("id", id)
                                 .putExtra("sender", sender)

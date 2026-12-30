@@ -26,10 +26,19 @@ import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.RemoteException;
 import android.os.ServiceManager;
+import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+import android.telephony.PhoneStateListener;
+import android.telephony.ServiceState;
+import android.telephony.SignalStrength;
+import android.telephony.SubscriptionInfo;
+import android.telephony.SubscriptionManager;
+import android.telephony.TelephonyManager;
+import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -41,6 +50,7 @@ import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import com.android.internal.statusbar.IStatusBarService;
 import com.android.internal.statusbar.StatusBarIcon;
+import com.android.internal.telephony.ISub;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -67,6 +77,7 @@ public final class Shell {
     private static final int PRIVATE_FLAG_KEYGUARD = 0x400;
     private static final int DISABLE_EXPAND = 0x00010000;
     private static final int DISABLE2_NOTIFICATION_SHADE = 4;
+    private static final long BANNER_DURATION_MS = 4500;
     private static Shell instance;
 
     private final Context context;
@@ -87,6 +98,16 @@ public final class Shell {
     private boolean charging;
     private boolean wifiConnected;
     private int wifiLevel = -1;
+    private boolean airplaneMode;
+    private boolean hasSim;
+    private boolean cellInService;
+    private int cellLevel;
+    private String cellType = "";
+    private String carrierName = "";
+    private int activeSubId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
+    private TelephonyManager activeTelephony;
+    private PhoneStateListener cellListener;
+    private SubscriptionManager.OnSubscriptionsChangedListener subListener;
     private float startY;
     private boolean swipeOpened;
     private Dialog powerMenu;
@@ -94,6 +115,8 @@ public final class Shell {
     private boolean torchOn;
     private String torchCameraId;
     private volatile boolean listenerConnected;
+    private StatusBarNotification activeBanner;
+    private final Runnable hideBannerTask = this::hideBanner;
 
     public static Shell get(Context context) {
         if (instance == null) instance = new Shell(context.getApplicationContext());
@@ -119,6 +142,11 @@ public final class Shell {
         keyguard = new Keyguard(this, themed, inflater);
         status.getRoot().keyHandler = this::handleKey;
         status.strip.setOnClickListener(view -> toggleEvents());
+        status.banner.setOnClickListener(view -> {
+            StatusBarNotification target = activeBanner;
+            hideBanner();
+            if (target != null) openEvent(target);
+        });
         status.strip.setOnTouchListener((view, event) -> {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
@@ -184,6 +212,8 @@ public final class Shell {
         state.addAction(WifiManager.RSSI_CHANGED_ACTION);
         state.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
         state.addAction(ConnectivityManager.CONNECTIVITY_ACTION);
+        state.addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED);
+        state.addAction("android.intent.action.SIM_STATE_CHANGED");
         WifiManager wifi = context.getSystemService(WifiManager.class);
         Intent stickyBattery = context.registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context ignored, Intent intent) {
@@ -225,6 +255,14 @@ public final class Shell {
                         break;
                     case ConnectivityManager.CONNECTIVITY_ACTION:
                         refreshWifi(wifi);
+                        refreshCellSubscription();
+                        break;
+                    case Intent.ACTION_AIRPLANE_MODE_CHANGED:
+                        airplaneMode = Settings.Global.getInt(context.getContentResolver(),
+                                Settings.Global.AIRPLANE_MODE_ON, 0) != 0;
+                        break;
+                    case "android.intent.action.SIM_STATE_CHANGED":
+                        refreshCellSubscription();
                         break;
                     default:
                         return;
@@ -233,7 +271,10 @@ public final class Shell {
             }
         }, state);
         if (stickyBattery != null) updateBatteryFromIntent(stickyBattery);
+        airplaneMode = Settings.Global.getInt(context.getContentResolver(),
+                Settings.Global.AIRPLANE_MODE_ON, 0) != 0;
         refreshWifi(wifi);
+        initCellular();
         updateStatus();
         IntentFilter shortcuts = new IntentFilter(EVENTS);
         shortcuts.addAction(LOCK);
@@ -298,6 +339,221 @@ public final class Shell {
         wifiLevel = !wifiConnected ? -1 : link == null ? 1 : signalLevel(link.getRssi());
     }
 
+    private void initCellular() {
+        SubscriptionManager sm = context.getSystemService(SubscriptionManager.class);
+        if (sm != null) {
+            subListener = new SubscriptionManager.OnSubscriptionsChangedListener() {
+                @Override public void onSubscriptionsChanged() {
+                    post(() -> {
+                        refreshCellSubscription();
+                        updateStatus();
+                    });
+                }
+            };
+            try {
+                sm.addOnSubscriptionsChangedListener(subListener);
+            } catch (SecurityException ignored) { }
+        }
+        refreshCellSubscription();
+    }
+
+    private void refreshCellSubscription() {
+        SubscriptionManager sm = context.getSystemService(SubscriptionManager.class);
+        TelephonyManager tm = context.getSystemService(TelephonyManager.class);
+        if (sm == null || tm == null) return;
+        List<SubscriptionInfo> active = null;
+        try {
+            active = sm.getActiveSubscriptionInfoList();
+        } catch (SecurityException ignored) { }
+        if (active == null || active.isEmpty()) {
+            unregisterCellListener();
+            hasSim = false;
+            cellInService = false;
+            cellLevel = 0;
+            cellType = "";
+            carrierName = "";
+            activeSubId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
+            return;
+        }
+        hasSim = true;
+        int chosenSubId = ensureDefaultSub(active);
+        SubscriptionInfo chosenInfo = active.get(0);
+        for (SubscriptionInfo info : active) {
+            if (info.getSubscriptionId() == chosenSubId) {
+                chosenInfo = info;
+                break;
+            }
+        }
+        if (TextUtils.isEmpty(carrierName) && chosenInfo.getDisplayName() != null) {
+            carrierName = chosenInfo.getDisplayName().toString();
+        }
+        if (chosenSubId != activeSubId) {
+            unregisterCellListener();
+            activeSubId = chosenSubId;
+            try {
+                activeTelephony = tm.createForSubscriptionId(activeSubId);
+                cellListener = new PhoneStateListener() {
+                    @Override public void onServiceStateChanged(ServiceState ss) {
+                        updateFromServiceState(ss);
+                        updateStatus();
+                    }
+
+                    @Override public void onSignalStrengthsChanged(SignalStrength signal) {
+                        if (signal != null) {
+                            try {
+                                cellLevel = Math.max(0, Math.min(4, signal.getLevel()));
+                            } catch (Throwable ignored) { }
+                        }
+                        updateStatus();
+                    }
+
+                    @Override public void onDataConnectionStateChanged(int state, int networkType) {
+                        if (cellInService) {
+                            String label = networkTypeLabel(networkType);
+                            if (!label.isEmpty()) cellType = label;
+                        }
+                        updateStatus();
+                    }
+                };
+                activeTelephony.listen(cellListener,
+                        PhoneStateListener.LISTEN_SERVICE_STATE
+                                | PhoneStateListener.LISTEN_SIGNAL_STRENGTHS
+                                | PhoneStateListener.LISTEN_DATA_CONNECTION_STATE);
+                try {
+                    ServiceState ss = activeTelephony.getServiceState();
+                    if (ss != null) updateFromServiceState(ss);
+                } catch (Throwable ignored) { }
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to bind cellular listener", e);
+            }
+        }
+    }
+
+    private void unregisterCellListener() {
+        if (activeTelephony != null && cellListener != null) {
+            try {
+                activeTelephony.listen(cellListener, PhoneStateListener.LISTEN_NONE);
+            } catch (Exception ignored) { }
+        }
+        activeTelephony = null;
+        cellListener = null;
+    }
+
+    private int ensureDefaultSub(List<SubscriptionInfo> active) {
+        int fallback = active.get(0).getSubscriptionId();
+        int dataSub = SubscriptionManager.getDefaultDataSubscriptionId();
+        boolean dataValid = false;
+        for (SubscriptionInfo info : active) {
+            if (info.getSubscriptionId() == dataSub) {
+                dataValid = true;
+                break;
+            }
+        }
+        if (dataValid) return dataSub;
+        // Auto-select the active SIM for Data/Voice/SMS when unset or stale (e.g. single SIM in Slot 2).
+        try {
+            ISub isub = ISub.Stub.asInterface(ServiceManager.getService("isub"));
+            if (isub != null) {
+                isub.setDefaultDataSubId(fallback);
+                int voiceSub = SubscriptionManager.getDefaultVoiceSubscriptionId();
+                boolean voiceValid = false;
+                for (SubscriptionInfo info : active) {
+                    if (info.getSubscriptionId() == voiceSub) { voiceValid = true; break; }
+                }
+                if (!voiceValid) isub.setDefaultVoiceSubId(fallback);
+                int smsSub = SubscriptionManager.getDefaultSmsSubscriptionId();
+                boolean smsValid = false;
+                for (SubscriptionInfo info : active) {
+                    if (info.getSubscriptionId() == smsSub) { smsValid = true; break; }
+                }
+                if (!smsValid) isub.setDefaultSmsSubId(fallback);
+            }
+        } catch (Throwable e) {
+            Log.w(TAG, "Could not auto-assign default SIM subId=" + fallback, e);
+        }
+        return fallback;
+    }
+
+    private void updateFromServiceState(ServiceState ss) {
+        if (ss == null) return;
+        boolean voiceOk = ss.getState() == ServiceState.STATE_IN_SERVICE;
+        boolean dataOk = invokeInt(ss, "getDataRegState", ServiceState.STATE_OUT_OF_SERVICE)
+                == ServiceState.STATE_IN_SERVICE;
+        int dataType = invokeInt(ss, "getDataNetworkType", TelephonyManager.NETWORK_TYPE_UNKNOWN);
+        int voiceType = invokeInt(ss, "getVoiceNetworkType", TelephonyManager.NETWORK_TYPE_UNKNOWN);
+        cellInService = voiceOk || dataOk;
+        String alpha = ss.getOperatorAlphaShort();
+        if (TextUtils.isEmpty(alpha)) alpha = ss.getOperatorAlphaLong();
+        if (!TextUtils.isEmpty(alpha)) carrierName = alpha;
+        if (!cellInService) {
+            cellType = "";
+            cellLevel = 0;
+            return;
+        }
+        int netType = dataType != TelephonyManager.NETWORK_TYPE_UNKNOWN ? dataType : voiceType;
+        if (netType == TelephonyManager.NETWORK_TYPE_UNKNOWN && activeTelephony != null) {
+            try { netType = activeTelephony.getNetworkType(); } catch (SecurityException ignored) { }
+        }
+        String label = networkTypeLabel(netType);
+        if (ss.getRoaming() && !label.isEmpty()) label = "R" + label;
+        cellType = label;
+    }
+
+    private static int invokeInt(Object target, String method, int fallback) {
+        try {
+            Object val = target.getClass().getMethod(method).invoke(target);
+            if (val instanceof Integer) return (Integer) val;
+        } catch (Throwable ignored) { }
+        return fallback;
+    }
+
+    private static boolean isMobileDataEnabled(TelephonyManager tm) {
+        try {
+            Object val = tm.getClass().getMethod("isDataEnabled").invoke(tm);
+            if (val instanceof Boolean) return (Boolean) val;
+        } catch (Throwable ignored) { }
+        try {
+            Object val = tm.getClass().getMethod("getDataEnabled").invoke(tm);
+            if (val instanceof Boolean) return (Boolean) val;
+        } catch (Throwable ignored) { }
+        return false;
+    }
+
+    private static void setMobileDataEnabled(TelephonyManager tm, boolean enabled) {
+        try {
+            tm.getClass().getMethod("setDataEnabled", boolean.class).invoke(tm, enabled);
+        } catch (Throwable ignored) { }
+    }
+
+    private static String networkTypeLabel(int type) {
+        switch (type) {
+            case TelephonyManager.NETWORK_TYPE_LTE:
+            case 19: // NETWORK_TYPE_LTE_CA
+                return "4G";
+            case TelephonyManager.NETWORK_TYPE_HSPAP:
+            case TelephonyManager.NETWORK_TYPE_HSPA:
+            case TelephonyManager.NETWORK_TYPE_HSDPA:
+            case TelephonyManager.NETWORK_TYPE_HSUPA:
+                return "H+";
+            case TelephonyManager.NETWORK_TYPE_UMTS:
+            case TelephonyManager.NETWORK_TYPE_EVDO_0:
+            case TelephonyManager.NETWORK_TYPE_EVDO_A:
+            case TelephonyManager.NETWORK_TYPE_EVDO_B:
+            case TelephonyManager.NETWORK_TYPE_EHRPD:
+            case 17: // NETWORK_TYPE_TD_SCDMA
+                return "3G";
+            case TelephonyManager.NETWORK_TYPE_EDGE:
+                return "E";
+            case TelephonyManager.NETWORK_TYPE_GPRS:
+            case TelephonyManager.NETWORK_TYPE_CDMA:
+            case TelephonyManager.NETWORK_TYPE_1xRTT:
+            case 16: // NETWORK_TYPE_GSM
+                return "2G";
+            default:
+                return "";
+        }
+    }
+
     public void post(Runnable task) { handler.post(task); }
 
     public Keyguard keyguard() { return keyguard; }
@@ -356,6 +612,7 @@ public final class Shell {
     }
 
     private void showBody(View view, boolean lock) {
+        if (view != null) hideBannerInternal(false);
         status.body.removeAllViews();
         status.body.setVisibility(view == null ? View.GONE : View.VISIBLE);
         if (view != null) status.body.addView(view);
@@ -363,7 +620,9 @@ public final class Shell {
         else if (lock) status.getRoot().setBackgroundResource(cc.jaxy.oos.common.R.drawable.keypad_hero_bg);
         else status.getRoot().setBackgroundResource(cc.jaxy.oos.common.R.color.keypad_background);
         status.strip.setBackgroundColor(0);
-        window.height = view == null ? stripHeight() : ViewGroup.LayoutParams.MATCH_PARENT;
+        window.height = view == null
+                ? (activeBanner != null ? ViewGroup.LayoutParams.WRAP_CONTENT : stripHeight())
+                : ViewGroup.LayoutParams.MATCH_PARENT;
         window.flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
         if (view == null) window.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         try {
@@ -372,6 +631,90 @@ public final class Shell {
             Log.e(TAG, "Could not apply keyguard window flag", exception);
         }
         windows.updateViewLayout(status.getRoot(), window);
+    }
+
+    private boolean shouldShowBanner(StatusBarNotification sbn) {
+        if (sbn == null || sbn.isOngoing() || events != null) return false;
+        Notification n = sbn.getNotification();
+        if (n == null) return false;
+        if (Notification.CATEGORY_CALL.equals(n.category)) return false;
+        String pkg = sbn.getPackageName();
+        boolean isMsgOrCall = Notification.CATEGORY_MESSAGE.equals(n.category)
+                || Notification.CATEGORY_EMAIL.equals(n.category)
+                || Notification.CATEGORY_MISSED_CALL.equals(n.category)
+                || Notification.CATEGORY_ALARM.equals(n.category)
+                || "cc.jaxy.oos.messages".equals(pkg)
+                || "com.android.server.telecom".equals(pkg)
+                || "com.android.phone".equals(pkg);
+        return isMsgOrCall || n.priority >= Notification.PRIORITY_HIGH;
+    }
+
+    private void showBanner(StatusBarNotification sbn) {
+        if (!shouldShowBanner(sbn)) return;
+        Notification n = sbn.getNotification();
+        CharSequence title = n.extras.getCharSequence(Notification.EXTRA_TITLE, sbn.getPackageName());
+        CharSequence text = n.extras.getCharSequence(Notification.EXTRA_TEXT);
+        if (TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) return;
+        String pkg = sbn.getPackageName();
+        int iconRes = cc.jaxy.oos.common.R.drawable.keypad_ic_bell;
+        if (Notification.CATEGORY_MESSAGE.equals(n.category) || "cc.jaxy.oos.messages".equals(pkg)) {
+            iconRes = cc.jaxy.oos.common.R.drawable.keypad_ic_message;
+        } else if (Notification.CATEGORY_MISSED_CALL.equals(n.category)
+                || "com.android.server.telecom".equals(pkg) || "com.android.phone".equals(pkg)) {
+            iconRes = cc.jaxy.oos.common.R.drawable.keypad_ic_phone;
+        }
+        activeBanner = sbn;
+        status.bannerIcon.setImageResource(iconRes);
+        status.bannerTitle.setText(title);
+        status.bannerBody.setText(text);
+        status.bannerBody.setVisibility(TextUtils.isEmpty(text) ? View.GONE : View.VISIBLE);
+        status.banner.setVisibility(View.VISIBLE);
+        if (!lockVisible && events == null) {
+            window.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            window.flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+            windows.updateViewLayout(status.getRoot(), window);
+        }
+        wakeBrieflyForAlert(sbn);
+        handler.removeCallbacks(hideBannerTask);
+        handler.postDelayed(hideBannerTask, BANNER_DURATION_MS);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void wakeBrieflyForAlert(StatusBarNotification sbn) {
+        Notification n = sbn.getNotification();
+        String pkg = sbn.getPackageName();
+        boolean important = Notification.CATEGORY_MESSAGE.equals(n.category)
+                || Notification.CATEGORY_MISSED_CALL.equals(n.category)
+                || "cc.jaxy.oos.messages".equals(pkg)
+                || "com.android.server.telecom".equals(pkg);
+        if (!important) return;
+        PowerManager pm = context.getSystemService(PowerManager.class);
+        if (pm == null || pm.isInteractive()) return;
+        try {
+            PowerManager.WakeLock wl = pm.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                    "KeypadSystemUI:Alert");
+            wl.acquire(3500);
+        } catch (Throwable ignored) { }
+    }
+
+    private void hideBanner() {
+        hideBannerInternal(true);
+    }
+
+    private void hideBannerInternal(boolean updateLayout) {
+        handler.removeCallbacks(hideBannerTask);
+        if (activeBanner == null && status.banner.getVisibility() == View.GONE) return;
+        activeBanner = null;
+        status.banner.setVisibility(View.GONE);
+        if (updateLayout && !lockVisible && events == null) {
+            window.height = stripHeight();
+            window.flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+            windows.updateViewLayout(status.getRoot(), window);
+        }
     }
 
     private boolean handleKey(KeyEvent event) {
@@ -402,6 +745,24 @@ public final class Shell {
     }
 
     private void updateStatus() {
+        if (airplaneMode) {
+            status.cellType.setVisibility(View.GONE);
+            status.cell.setVisibility(View.VISIBLE);
+            status.cell.showAirplane();
+            status.cell.setContentDescription(context.getString(R.string.cell_airplane));
+        } else if (hasSim) {
+            status.cell.setVisibility(View.VISIBLE);
+            status.cell.showCell(cellLevel, cellInService);
+            status.cell.setContentDescription(cellInService
+                    ? context.getString(R.string.cell_signal, cellLevel)
+                    : context.getString(R.string.cell_no_service));
+            boolean showType = cellInService && !TextUtils.isEmpty(cellType);
+            status.cellType.setVisibility(showType ? View.VISIBLE : View.GONE);
+            if (showType) status.cellType.setText(cellType);
+        } else {
+            status.cellType.setVisibility(View.GONE);
+            status.cell.setVisibility(View.GONE);
+        }
         status.wifi.setVisibility(wifiLevel < 0 ? View.GONE : View.VISIBLE);
         if (wifiLevel >= 0) {
             status.wifi.showWifi(wifiLevel);
@@ -421,6 +782,20 @@ public final class Shell {
             status.notifications.setContentDescription(context.getResources().getQuantityString(R.plurals.notification_status, count, count));
             status.notificationCount.setText(count > 99 ? context.getString(R.string.event_overflow)
                     : context.getString(R.string.event_count, count));
+        }
+        if (events != null) {
+            String summary = "";
+            if (airplaneMode) summary = context.getString(R.string.cell_airplane);
+            else if (hasSim) {
+                if (cellInService) {
+                    summary = TextUtils.isEmpty(carrierName) ? cellType
+                            : TextUtils.isEmpty(cellType) ? carrierName : carrierName + " · " + cellType;
+                } else {
+                    summary = context.getString(R.string.cell_no_service);
+                }
+            }
+            events.carrierStatus.setText(summary);
+            events.carrierStatus.setVisibility(summary.isEmpty() ? View.GONE : View.VISIBLE);
         }
     }
 
@@ -505,6 +880,12 @@ public final class Shell {
             items.add(context.getString(R.string.qs_wifi, context.getText(on ? R.string.qs_on : R.string.qs_off)));
             actions.add(() -> { try { wifi.setWifiEnabled(!on); } catch (SecurityException ignored) { } });
         }
+        if (hasSim && activeTelephony != null) {
+            boolean dataOn = isMobileDataEnabled(activeTelephony);
+            final boolean nextData = !dataOn;
+            items.add(context.getString(R.string.qs_mobile_data, context.getText(dataOn ? R.string.qs_on : R.string.qs_off)));
+            actions.add(() -> setMobileDataEnabled(activeTelephony, nextData));
+        }
         BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
         if (bt != null) {
             boolean on = bt.isEnabled();
@@ -577,10 +958,19 @@ public final class Shell {
             post(Shell.this::refreshEvents);
         }
         @Override public void onNotificationPosted(StatusBarNotification notification) {
-            post(Shell.this::refreshEvents);
+            post(() -> {
+                refreshEvents();
+                showBanner(notification);
+            });
         }
         @Override public void onNotificationRemoved(StatusBarNotification notification) {
-            post(Shell.this::refreshEvents);
+            post(() -> {
+                if (activeBanner != null && notification != null
+                        && activeBanner.getKey().equals(notification.getKey())) {
+                    hideBanner();
+                }
+                refreshEvents();
+            });
         }
     }
 
@@ -597,7 +987,17 @@ public final class Shell {
             Notification notification = event.getNotification();
             CharSequence title = notification.extras.getCharSequence(Notification.EXTRA_TITLE, event.getPackageName());
             CharSequence text = notification.extras.getCharSequence(Notification.EXTRA_TEXT);
-            row.icon.setImageResource(cc.jaxy.oos.common.R.drawable.keypad_ic_bell);
+            String pkg = event.getPackageName();
+            int iconRes = cc.jaxy.oos.common.R.drawable.keypad_ic_bell;
+            if (Notification.CATEGORY_MESSAGE.equals(notification.category) || "cc.jaxy.oos.messages".equals(pkg)) {
+                iconRes = cc.jaxy.oos.common.R.drawable.keypad_ic_message;
+            } else if (Notification.CATEGORY_CALL.equals(notification.category)
+                    || Notification.CATEGORY_MISSED_CALL.equals(notification.category)
+                    || "cc.jaxy.oos.phone".equals(pkg)
+                    || "com.android.server.telecom".equals(pkg)) {
+                iconRes = cc.jaxy.oos.common.R.drawable.keypad_ic_phone;
+            }
+            row.icon.setImageResource(iconRes);
             row.icon.setVisibility(View.VISIBLE);
             row.label.setText(title);
             row.summary.setText(text);

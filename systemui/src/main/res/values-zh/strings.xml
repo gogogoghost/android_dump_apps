@@ -6,6 +6,7 @@
     <string name="clear">清除</string>
     <string name="quick_controls">快捷控制</string>
     <string name="qs_wifi">Wi-Fi：%1$s</string>
+    <string name="qs_mobile_data">移动数据：%1$s</string>
     <string name="qs_bluetooth">蓝牙：%1$s</string>
     <string name="qs_flashlight">手电筒：%1$s</string>
     <string name="qs_silent">静音模式：%1$s</string>
@@ -28,6 +29,9 @@
     <string name="restart">重启</string>
     <string name="restart_recovery">重启到 Recovery</string>
     <string name="wifi_signal">Wi-Fi 信号 %1$d / 4</string>
+    <string name="cell_signal">移动信号 %1$d / 4</string>
+    <string name="cell_no_service">无服务</string>
+    <string name="cell_airplane">飞行模式</string>
     <string name="battery_status">电量 %1$d%%</string>
     <string name="charging">充电中，电量 %1$d%%</string>
     <string name="lock_charging">充电中 · %1$d%%</string>

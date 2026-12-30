@@ -2,10 +2,12 @@ package cc.jaxy.oos.messages;
 
 import android.Manifest;
 import android.app.PendingIntent;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.provider.Telephony;
 import android.telephony.SmsManager;
 import android.text.InputType;
 import android.text.Editable;
@@ -92,6 +94,16 @@ public final class ComposeActivity extends FormActivity {
                 callbacks.add(PendingIntent.getBroadcast(this, 0, sent, PendingIntent.FLAG_IMMUTABLE));
             }
             manager.sendMultipartTextMessage(recipient, null, parts, callbacks, null);
+            if (getPackageName().equals(Telephony.Sms.getDefaultSmsPackage(this))) {
+                ContentValues values = new ContentValues();
+                values.put(Telephony.Sms.ADDRESS, recipient);
+                values.put(Telephony.Sms.BODY, text);
+                values.put(Telephony.Sms.DATE, System.currentTimeMillis());
+                values.put(Telephony.Sms.READ, 1);
+                try {
+                    getContentResolver().insert(Telephony.Sms.Sent.CONTENT_URI, values);
+                } catch (Exception ignored) { }
+            }
             queued = true;
             finish();
         } catch (RuntimeException exception) {

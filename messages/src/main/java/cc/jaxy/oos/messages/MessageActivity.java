@@ -1,5 +1,7 @@
 package cc.jaxy.oos.messages;
 
+import android.app.NotificationManager;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -23,6 +25,9 @@ public final class MessageActivity extends KeyActivity {
         setContentView(binding.getRoot());
         messageId = getIntent().getLongExtra("id", -1);
         sender = getIntent().getStringExtra("sender");
+        markAsRead();
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm != null) nm.cancel(SmsEvents.NOTIF_INCOMING_ID);
         String display = getIntent().getStringExtra("display_sender");
         if (TextUtils.isEmpty(display)) display = sender;
         binding.sender.setText(TextUtils.isEmpty(display) ? getText(R.string.unknown_sender) : display);
@@ -54,6 +59,18 @@ public final class MessageActivity extends KeyActivity {
             options(cc.jaxy.oos.common.R.string.keypad_options,
                     labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
         }
+    }
+
+    private void markAsRead() {
+        if (messageId < 0) return;
+        ContentValues values = new ContentValues();
+        values.put(Telephony.Sms.READ, 1);
+        values.put(Telephony.Sms.SEEN, 1);
+        try {
+            getContentResolver().update(
+                    Uri.withAppendedPath(Telephony.Sms.CONTENT_URI, Long.toString(messageId)),
+                    values, null, null);
+        } catch (Exception ignored) { }
     }
 
     private void deleteMessage() {
