@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">OrangeOS T9</string>
-    <string name="subtype_t9">OrangeOS T9 Multilingual</string>
+    <string name="app_name">T9 Keyboard</string>
+    <string name="subtype_t9">T9 Multilingual</string>
     <string name="hint_keys">* Sym · # Lang</string>
     <string name="tab_punct">Punct</string>
     <string name="tab_symbols">Symbols</string>

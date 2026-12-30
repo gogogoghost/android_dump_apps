@@ -57,8 +57,10 @@ public final class KeypadImeService extends InputMethodService {
     private int modeIndex;
     private boolean numericOnly;
     private boolean passwordField;
+    private boolean noAutoCapField;
     private boolean inputActive;
     private int caseMode; // 0 = abc, 1 = Abc, 2 = ABC
+    private int caseVisitedMask; // tracks case modes visited in current # cycle
 
     // Composing state
     private final StringBuilder digits = new StringBuilder();
@@ -188,6 +190,8 @@ public final class KeypadImeService extends InputMethodService {
     private void classifyInputType(EditorInfo info) {
         numericOnly = false;
         passwordField = false;
+        noAutoCapField = false;
+        caseVisitedMask = 0;
         if (info == null) return;
         int cls = info.inputType & InputType.TYPE_MASK_CLASS;
         int var = info.inputType & InputType.TYPE_MASK_VARIATION;
@@ -201,15 +205,27 @@ public final class KeypadImeService extends InputMethodService {
                 || var == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
                 || var == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) {
             passwordField = true;
+            noAutoCapField = true;
             selectModeById("abc");
             caseMode = 0;
             return;
+        }
+        if (cls == InputType.TYPE_CLASS_TEXT && (var == InputType.TYPE_TEXT_VARIATION_URI
+                || var == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                || var == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+                || var == InputType.TYPE_TEXT_VARIATION_FILTER
+                || (info.inputType & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0)) {
+            noAutoCapField = true;
         }
         // If returning from a numeric-only field to a normal text field, switch back to first language
         if ("123".equals(currentMode().id) && modes.size() > 1) {
             modeIndex = 0;
         }
-        caseMode = ImeConfig.autoCap(this) && shouldAutoCap() ? 1 : 0;
+        caseMode = !noAutoCapField && ImeConfig.autoCap(this) && shouldAutoCap() ? 1 : 0;
+    }
+
+    private boolean supportsCase(ImeConfig.Mode m) {
+        return "abc".equals(m.id) || (m.predictive && !"zh".equals(m.id) && !"ja".equals(m.id));
     }
 
     private void selectModeById(String id) {
@@ -506,9 +522,7 @@ public final class KeypadImeService extends InputMethodService {
         if (wasConsumed) {
             if (inputActive && !numericOnly && overlay == 0 && keyCode == KeyEvent.KEYCODE_POUND) {
                 if (!longPoundHandled && !event.isCanceled()) {
-                    InputConnection ic = getCurrentInputConnection();
-                    if (ic != null) commitActiveIfComposing(ic);
-                    cycleNextMode();
+                    handleShortPound();
                     vibrateTick();
                 }
             }
@@ -520,6 +534,7 @@ public final class KeypadImeService extends InputMethodService {
     }
 
     private void handleDigit(int d, long eventTime, InputConnection ic) {
+        caseVisitedMask = 0;
         ImeConfig.Mode m = currentMode();
         if ("123".equals(m.id)) {
             resetMultiTap();
@@ -578,8 +593,9 @@ public final class KeypadImeService extends InputMethodService {
             mtIdx = (mtIdx + 1) % opts.length();
         } else {
             mtIdx = 0;
-            if (caseMode == 1 && mtDigit != -1 && ImeConfig.autoCap(this) && !shouldAutoCap()) {
+            if (caseMode == 1 && mtDigit != -1 && (!ImeConfig.autoCap(this) || !shouldAutoCap())) {
                 caseMode = 0;
+                broadcastState(inputActive, currentBadge());
             }
         }
         String ch = opts.substring(mtIdx, mtIdx + 1);
@@ -587,8 +603,8 @@ public final class KeypadImeService extends InputMethodService {
         ic.commitText(ch, 1);
         mtDigit = d;
         mtTime = now;
-        if (caseMode == 1 && !passwordField) {
-            // Auto-drop shift after first letter unless cycling same key
+        if (caseMode == 1) {
+            // Auto-drop one-shot Shift after committing first letter unless cycling same key
             main.removeCallbacks(dropShiftRunnable);
             main.postDelayed(dropShiftRunnable, MULTITAP_TIMEOUT_MS + 50);
         }
@@ -596,7 +612,7 @@ public final class KeypadImeService extends InputMethodService {
     }
 
     private final Runnable dropShiftRunnable = () -> {
-        if (caseMode == 1 && !shouldAutoCap()) {
+        if (caseMode == 1 && (!ImeConfig.autoCap(this) || !shouldAutoCap())) {
             caseMode = 0;
             renderAll();
             broadcastState(inputActive, currentBadge());
@@ -627,10 +643,52 @@ public final class KeypadImeService extends InputMethodService {
         }
     }
 
+    private void handleShortPound() {
+        ImeConfig.Mode m = currentMode();
+        // Classic Nokia behavior while composing a Latin T9 word:
+        // # toggles the composing word's case in place (En -> en -> EN -> En) without committing.
+        if (isComposing() && supportsCase(m)) {
+            caseMode = caseMode == 1 ? 0 : caseMode == 0 ? 2 : 1;
+            requery();
+            broadcastState(inputActive, currentBadge());
+            return;
+        }
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null) commitActiveIfComposing(ic);
+        resetMultiTap();
+        main.removeCallbacks(dropShiftRunnable);
+
+        // Classic Nokia # cycle: within cased Latin/abc modes, cycle through
+        // the remaining case states first, then advance to the next mode.
+        if (supportsCase(m)) {
+            caseVisitedMask |= (1 << caseMode);
+            int nextCase = -1;
+            if (caseMode == 1 && (caseVisitedMask & (1 << 0)) == 0) {
+                nextCase = 0; // En/Abc -> en/abc (1 tap to disable auto-cap)
+            } else if (caseMode == 0 && (caseVisitedMask & (1 << 1)) == 0) {
+                nextCase = 1; // en/abc -> En/Abc
+            } else if ((caseVisitedMask & (1 << 0)) == 0) {
+                nextCase = 0; // EN/ABC (after typing) -> en/abc
+            } else if ((caseVisitedMask & (1 << 1)) == 0) {
+                nextCase = 1;
+            } else if ((caseVisitedMask & (1 << 2)) == 0) {
+                nextCase = 2; // -> EN/ABC (Caps Lock)
+            }
+            if (nextCase >= 0) {
+                caseMode = nextCase;
+                renderAll();
+                broadcastState(inputActive, currentBadge());
+                return;
+            }
+        }
+        cycleNextMode();
+    }
+
     private void cycleNextMode() {
         if (modes.isEmpty()) return;
         modeIndex = (modeIndex + 1) % modes.size();
-        if (!passwordField && ImeConfig.autoCap(this)) {
+        caseVisitedMask = 0;
+        if (!noAutoCapField && ImeConfig.autoCap(this)) {
             caseMode = shouldAutoCap() ? 1 : 0;
         } else {
             caseMode = 0;
@@ -726,10 +784,16 @@ public final class KeypadImeService extends InputMethodService {
             return;
         }
         resetComposing(false);
-        if (!passwordField && ImeConfig.autoCap(this)) {
+        int prevCase = caseMode;
+        if (caseMode == 2) {
+            // Preserve Caps Lock across words until user toggles with #
+        } else if (!noAutoCapField && ImeConfig.autoCap(this)) {
             caseMode = shouldAutoCap() ? 1 : 0;
+        } else {
+            caseMode = 0;
         }
         renderAll();
+        if (caseMode != prevCase) broadcastState(inputActive, currentBadge());
     }
 
     private void commitActiveIfComposing(InputConnection ic) {
@@ -785,6 +849,7 @@ public final class KeypadImeService extends InputMethodService {
     }
 
     private boolean shouldAutoCap() {
+        if (noAutoCapField) return false;
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return true;
         CharSequence before = ic.getTextBeforeCursor(3, 0);
@@ -962,6 +1027,12 @@ public final class KeypadImeService extends InputMethodService {
 
     private void applySelectedMode(int idx) {
         modeIndex = Math.max(0, Math.min(idx, modes.size() - 1));
+        caseVisitedMask = 0;
+        if (!noAutoCapField && ImeConfig.autoCap(this)) {
+            caseMode = shouldAutoCap() ? 1 : 0;
+        } else {
+            caseMode = 0;
+        }
         overlay = 0;
         resetComposing(false);
         preloadCurrentDict();

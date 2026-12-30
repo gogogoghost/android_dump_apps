@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">OrangeOS T9 输入法</string>
-    <string name="subtype_t9">OrangeOS T9 多语言</string>
+    <string name="app_name">T9 键盘</string>
+    <string name="subtype_t9">T9 多语言</string>
     <string name="hint_keys">* 符号 · # 切换</string>
     <string name="tab_punct">标点</string>
     <string name="tab_symbols">符号</string>
