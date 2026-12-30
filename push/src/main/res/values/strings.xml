@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Push Service</string>
+    <string name="up_distributor_name">Push Service (ntfy)</string>
+</resources>

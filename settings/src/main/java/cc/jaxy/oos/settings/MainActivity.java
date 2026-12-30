@@ -74,6 +74,10 @@ public final class MainActivity extends MenuActivity {
     private static final int PAGE_MOBILE = 1003;
     private static final int PAGE_SYSTEM_LOCALE = 1004;
     private static final int PAGE_IME = 1005;
+    private static final int PAGE_PUSH = 1006;
+    private static final int PAGE_PUSH_FCM = 1007;
+    private static final int PAGE_PUSH_UP = 1008;
+    private static final int PAGE_PUSH_WHITELIST = 1009;
 
     private static final String IME_ID = "cc.jaxy.oos.ime/.KeypadImeService";
     private static final String[][] IME_LANGS = {
@@ -133,6 +137,10 @@ public final class MainActivity extends MenuActivity {
                 if (page == PAGE_BT) render();
             } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)) {
                 if (page == PAGE_BT) render();
+            } else if (PushClient.ACTION_STATUS_CHANGED.equals(action)) {
+                if (page == PAGE_PUSH || page == PAGE_PUSH_FCM || page == PAGE_PUSH_UP || page == PAGE_MAIN) {
+                    render();
+                }
             }
         }
     };
@@ -152,6 +160,7 @@ public final class MainActivity extends MenuActivity {
         filter.addAction(BluetoothDevice.ACTION_FOUND);
         filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
         filter.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        filter.addAction(PushClient.ACTION_STATUS_CHANGED);
         registerReceiver(btReceiver, filter);
     }
 
@@ -255,6 +264,10 @@ public final class MainActivity extends MenuActivity {
             page = R.string.language;
             render();
             selection(0);
+        } else if (page == PAGE_PUSH_FCM || page == PAGE_PUSH_UP || page == PAGE_PUSH_WHITELIST) {
+            page = PAGE_PUSH;
+            render();
+            selection(0);
         } else {
             devTapCount = 0;
             page = PAGE_MAIN;
@@ -286,6 +299,9 @@ public final class MainActivity extends MenuActivity {
         } else if (page == R.string.about) {
             leftLabel = cc.jaxy.oos.common.R.string.keypad_options;
             leftAction = this::aboutPageOptions;
+        } else if (page == PAGE_PUSH || page == PAGE_PUSH_FCM || page == PAGE_PUSH_UP) {
+            leftLabel = cc.jaxy.oos.common.R.string.keypad_options;
+            leftAction = this::pushPageOptions;
         }
         menu(leftLabel, leftAction, this::onBackPressed);
 
@@ -295,6 +311,10 @@ public final class MainActivity extends MenuActivity {
         else if (page == PAGE_MOBILE) heading(getText(R.string.mobile));
         else if (page == PAGE_SYSTEM_LOCALE) heading(getText(R.string.system_language));
         else if (page == PAGE_IME) heading(getText(R.string.t9_keyboard));
+        else if (page == PAGE_PUSH) heading(getText(R.string.push_services));
+        else if (page == PAGE_PUSH_FCM) heading(getText(R.string.push_fcm_settings));
+        else if (page == PAGE_PUSH_UP) heading(getText(R.string.push_up_settings));
+        else if (page == PAGE_PUSH_WHITELIST) heading(getText(R.string.push_bg_whitelist));
         else heading(getText(page));
 
         List<Item> rows;
@@ -305,6 +325,10 @@ public final class MainActivity extends MenuActivity {
         else if (page == PAGE_MOBILE) rows = mobileInfo();
         else if (page == PAGE_SYSTEM_LOCALE) rows = systemLocalePage();
         else if (page == PAGE_IME) rows = imeSettingsPage();
+        else if (page == PAGE_PUSH) rows = pushMainPage();
+        else if (page == PAGE_PUSH_FCM) rows = pushFcmPage();
+        else if (page == PAGE_PUSH_UP) rows = pushUpPage();
+        else if (page == PAGE_PUSH_WHITELIST) rows = pushWhitelistPage();
         else if (page == R.string.display) rows = display();
         else if (page == R.string.sound) rows = sound();
         else if (page == R.string.battery) rows = batteryPage();
@@ -342,6 +366,7 @@ public final class MainActivity extends MenuActivity {
                 ? R.string.screen_lock_set : R.string.screen_lock_none);
         List<Item> rows = new ArrayList<>();
         rows.add(new Item(keypad_ic_network, getText(R.string.connectivity), netSummary, () -> showPage(R.string.connectivity)));
+        rows.add(new Item(keypad_ic_network, getText(R.string.push_services), pushBrief(), () -> showPage(PAGE_PUSH)));
         rows.add(new Item(keypad_ic_display, getText(R.string.display), percent(br), () -> showPage(R.string.display)));
         rows.add(new Item(keypad_ic_edit, getText(R.string.home_settings),
                 getText(R.string.home_settings_summary),
@@ -1531,5 +1556,239 @@ public final class MainActivity extends MenuActivity {
 
     private void noticeFmt(int resId, Object... args) {
         Toast.makeText(this, getString(resId, args), Toast.LENGTH_SHORT).show();
+    }
+
+    // ---- Push Services (FCM + UnifiedPush + Doze Whitelist) ----
+
+    private String pushBrief() {
+        PushClient.Status st = PushClient.getStatus(this);
+        if (!st.available) return getString(R.string.push_unavailable);
+        if (!st.fcmEnabled && !st.upEnabled) return getString(R.string.push_all_off);
+        StringBuilder sb = new StringBuilder();
+        if (st.fcmEnabled) {
+            sb.append("FCM: ").append(fcmStateLabel(st));
+        }
+        if (st.upEnabled) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append("UP: ").append(upStateLabel(st));
+        }
+        return sb.toString();
+    }
+
+    private String fcmStateLabel(PushClient.Status st) {
+        if (!st.fcmEnabled) return getString(R.string.push_state_off);
+        switch (st.fcmState) {
+            case PushClient.FCM_CONNECTED: return getString(R.string.push_state_connected);
+            case PushClient.FCM_CONNECTING: return getString(R.string.push_state_connecting);
+            case PushClient.FCM_ERROR:
+                return getString(R.string.push_state_error, st.fcmError.isEmpty() ? "?" : st.fcmError);
+            default: return getString(R.string.push_state_off);
+        }
+    }
+
+    private String upStateLabel(PushClient.Status st) {
+        if (!st.upEnabled) return getString(R.string.push_state_off);
+        switch (st.upState) {
+            case PushClient.UP_CONNECTED: return getString(R.string.push_state_connected);
+            case PushClient.UP_CONNECTING: return getString(R.string.push_state_connecting);
+            case PushClient.UP_IDLE: return getString(R.string.push_state_idle);
+            case PushClient.UP_ERROR:
+                return getString(R.string.push_state_error, st.upError.isEmpty() ? "?" : st.upError);
+            default: return getString(R.string.push_state_off);
+        }
+    }
+
+    private List<Item> pushMainPage() {
+        List<Item> rows = new ArrayList<>();
+        PushClient.Status st = PushClient.getStatus(this);
+        if (!st.available) {
+            rows.add(new Item(keypad_ic_info, getText(R.string.push_unavailable), null, null));
+        } else {
+            String fcmSum = st.fcmEnabled
+                    ? getString(R.string.push_apps_brief, fcmStateLabel(st), st.fcmApps.size())
+                    : getString(R.string.push_state_off);
+            rows.add(Item.toggle(keypad_ic_network, getText(R.string.push_fcm), fcmSum, st.fcmEnabled, () -> {
+                PushClient.setFcmEnabled(this, !st.fcmEnabled);
+                render();
+            }));
+            rows.add(new Item(keypad_ic_edit, getText(R.string.push_fcm_settings),
+                    formatTimeout(st.fcmHeartbeatSec), () -> showPage(PAGE_PUSH_FCM)));
+
+            String upSum = !st.upEnabled
+                    ? getString(R.string.push_state_off)
+                    : (st.upState == PushClient.UP_IDLE
+                            ? upStateLabel(st)
+                            : getString(R.string.push_apps_brief, upStateLabel(st), st.upApps.size()));
+            rows.add(Item.toggle(keypad_ic_network, getText(R.string.push_up), upSum, st.upEnabled, () -> {
+                PushClient.setUpEnabled(this, !st.upEnabled);
+                render();
+            }));
+            rows.add(new Item(keypad_ic_edit, getText(R.string.push_up_settings),
+                    st.upServer, () -> showPage(PAGE_PUSH_UP)));
+        }
+        int wlCount = PushClient.getDozeWhitelistedApps().size();
+        rows.add(new Item(keypad_ic_apps, getText(R.string.push_bg_whitelist),
+                getString(R.string.push_bg_whitelist_summary, wlCount),
+                () -> showPage(PAGE_PUSH_WHITELIST)));
+        return rows;
+    }
+
+    private List<Item> pushFcmPage() {
+        List<Item> rows = new ArrayList<>();
+        PushClient.Status st = PushClient.getStatus(this);
+        if (!st.available) return rows;
+        rows.add(new Item(keypad_ic_network, getText(R.string.push_status),
+                getString(R.string.push_msgs_brief, fcmStateLabel(st), st.fcmReceived),
+                () -> { PushClient.reconnect(this); notice(R.string.push_reconnecting); render(); }));
+        int[] intervals = {120, 180, 300, 600, 900};
+        rows.add(new Item(keypad_ic_clock, getText(R.string.push_heartbeat),
+                formatTimeout(st.fcmHeartbeatSec),
+                () -> selectValue(R.string.push_heartbeat, intervals, st.fcmHeartbeatSec, false, sec -> {
+                    PushClient.setFcmHeartbeat(this, sec);
+                    render();
+                })));
+        String aidLabel = st.fcmAndroidId != 0L
+                ? Long.toUnsignedString(st.fcmAndroidId)
+                : getString(R.string.push_not_checked_in);
+        rows.add(new Item(keypad_ic_info, getText(R.string.push_device_id), aidLabel, () ->
+                confirm(getText(R.string.push_reset_checkin),
+                        getText(R.string.push_reset_checkin_confirm),
+                        getText(R.string.push_reset_checkin), () -> {
+                            PushClient.resetFcmCheckin(this);
+                            notice(R.string.push_checkin_reset_done);
+                            render();
+                        }, getText(cc.jaxy.oos.common.R.string.keypad_cancel), true)));
+
+        if (st.fcmApps.isEmpty()) {
+            rows.add(new Item(keypad_ic_apps, getText(R.string.push_registered_apps),
+                    getText(R.string.push_no_apps), null));
+        } else {
+            for (PushClient.AppEntry app : st.fcmApps) {
+                String label = resolveAppLabel(app.pkg);
+                String summary = app.pkg + " · " + app.count + " msgs";
+                rows.add(new Item(keypad_ic_apps, label, summary, () ->
+                        confirm(getText(R.string.push_unregister),
+                                getString(R.string.push_unregister_confirm, label),
+                                getText(R.string.push_unregister), () -> {
+                                    PushClient.unregisterFcm(this, app.pkg, app.extra);
+                                    notice(R.string.push_unregistered);
+                                    render();
+                                }, getText(cc.jaxy.oos.common.R.string.keypad_cancel), true)));
+            }
+        }
+        return rows;
+    }
+
+    private List<Item> pushUpPage() {
+        List<Item> rows = new ArrayList<>();
+        PushClient.Status st = PushClient.getStatus(this);
+        if (!st.available) return rows;
+        rows.add(new Item(keypad_ic_network, getText(R.string.push_status),
+                getString(R.string.push_msgs_brief, upStateLabel(st), st.upReceived),
+                () -> { PushClient.reconnect(this); notice(R.string.push_reconnecting); render(); }));
+        rows.add(new Item(keypad_ic_edit, getText(R.string.push_up_server), st.upServer, () ->
+                input(getText(R.string.push_up_server), getText(R.string.push_up_server), st.upServer,
+                        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI,
+                        getText(cc.jaxy.oos.common.R.string.keypad_save), url -> {
+                            PushClient.setUpServer(this, url);
+                            render();
+                        })));
+        rows.add(new Item(keypad_ic_lock, getText(R.string.push_up_token),
+                getText(st.upHasToken ? R.string.push_token_set : R.string.push_token_none), () ->
+                input(getText(R.string.push_up_token), getText(R.string.push_up_token_hint), "",
+                        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                        getText(cc.jaxy.oos.common.R.string.keypad_save), tok -> {
+                            PushClient.setUpToken(this, tok);
+                            render();
+                        })));
+        rows.add(new Item(keypad_ic_network, getText(R.string.push_test_up),
+                st.upEnabled ? null : getText(R.string.push_state_off), this::runUnifiedPushSelfTest));
+
+        if (st.upApps.isEmpty()) {
+            rows.add(new Item(keypad_ic_apps, getText(R.string.push_registered_apps),
+                    getText(R.string.push_no_apps), null));
+        } else {
+            for (PushClient.AppEntry app : st.upApps) {
+                String label = resolveAppLabel(app.pkg);
+                String summary = app.extra + " · " + app.count + " msgs";
+                rows.add(new Item(keypad_ic_apps, label, summary, () ->
+                        confirm(getText(R.string.push_unregister),
+                                getString(R.string.push_unregister_confirm, label),
+                                getText(R.string.push_unregister), () -> {
+                                    PushClient.unregisterUp(this, app.token);
+                                    notice(R.string.push_unregistered);
+                                    render();
+                                }, getText(cc.jaxy.oos.common.R.string.keypad_cancel), true)));
+            }
+        }
+        return rows;
+    }
+
+    private List<Item> pushWhitelistPage() {
+        List<Item> rows = new ArrayList<>();
+        PackageManager pm = getPackageManager();
+        Set<String> wl = PushClient.getDozeWhitelistedApps();
+        List<ApplicationInfo> apps = pm.getInstalledApplications(0);
+        List<ApplicationInfo> userApps = new ArrayList<>();
+        for (ApplicationInfo ai : apps) {
+            boolean isSys = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+            if (!isSys || wl.contains(ai.packageName)) {
+                userApps.add(ai);
+            }
+        }
+        Collator collator = Collator.getInstance();
+        userApps.sort((a, b) -> {
+            boolean wa = wl.contains(a.packageName);
+            boolean wb = wl.contains(b.packageName);
+            if (wa != wb) return wa ? -1 : 1;
+            return collator.compare(pm.getApplicationLabel(a).toString(),
+                    pm.getApplicationLabel(b).toString());
+        });
+        for (ApplicationInfo ai : userApps) {
+            String label = pm.getApplicationLabel(ai).toString();
+            boolean allowed = wl.contains(ai.packageName);
+            rows.add(Item.toggle(keypad_ic_apps, label,
+                    getText(allowed ? R.string.push_bg_allowed : R.string.push_bg_optimized),
+                    allowed, () -> {
+                        if (!PushClient.setDozeWhitelisted(ai.packageName, !allowed)) {
+                            notice(R.string.privileged_required);
+                        }
+                        render();
+                    }));
+        }
+        return rows;
+    }
+
+    private void pushPageOptions() {
+        options(R.string.push_services,
+                new int[]{R.string.push_reconnect, R.string.push_refresh, R.string.push_test_up},
+                () -> {
+                    PushClient.reconnect(this);
+                    notice(R.string.push_reconnecting);
+                    render();
+                },
+                this::render,
+                this::runUnifiedPushSelfTest);
+    }
+
+    private void runUnifiedPushSelfTest() {
+        notice(R.string.push_testing);
+        work(() -> PushClient.testUnifiedPush(this), latency -> {
+            if (latency > 0L) {
+                noticeFmt(R.string.push_test_ok, latency);
+            } else {
+                noticeFmt(R.string.push_test_fail, latency.intValue());
+            }
+            render();
+        }, () -> noticeFmt(R.string.push_test_fail, -9));
+    }
+
+    private String resolveAppLabel(String pkg) {
+        try {
+            PackageManager pm = getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (Exception ignored) {
+            return pkg;
+        }
     }
 }

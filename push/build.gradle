@@ -1,0 +1,15 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'cc.jaxy.oos.push'
+    defaultConfig {
+        applicationId = 'com.google.android.gms'
+        minSdk = 26
+        targetSdk = 28
+        versionCode = 240000000
+        versionName = '24.00.00 (040300-000000000)'
+    }
+    buildFeatures.viewBinding = false
+}

@@ -84,11 +84,13 @@ public final class Calls extends InCallService {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         PendingIntent pending = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         boolean ringing = current.getState() == Call.STATE_RINGING;
+        String techSummary = CallNetwork.summary(CallNetwork.forCall(this, current));
         Notification.Builder notification = new Notification.Builder(this, "calls")
                 .setSmallIcon(android.R.drawable.sym_call_incoming)
                 .setContentTitle(getText(ringing ? R.string.incoming : R.string.in_call))
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).setContentIntent(pending)
                 .setCategory(Notification.CATEGORY_CALL);
+        if (!techSummary.isEmpty()) notification.setContentText(techSummary);
         if (ringing) notification.setFullScreenIntent(pending, true);
         manager.notify(1, notification.build());
         if (launchUi || ringing) startActivity(intent);

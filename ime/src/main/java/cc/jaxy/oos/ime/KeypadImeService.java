@@ -340,10 +340,21 @@ public final class KeypadImeService extends InputMethodService {
                 if (event.getRepeatCount() == 0) ic.commitText("#", 1);
                 return true;
             }
-            if (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_ENDCALL) {
+            if (keyCode == KeyEvent.KEYCODE_DEL) {
                 ic.deleteSurroundingText(1, 0);
                 vibrateTick();
                 return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_ENDCALL) {
+                if (event.getRepeatCount() == 0) {
+                    if (hasTextBeforeCursor(ic)) {
+                        ic.deleteSurroundingText(1, 0);
+                        vibrateTick();
+                        return true;
+                    }
+                    return false;
+                }
+                return consumedDownKeys.contains(KeyEvent.KEYCODE_ENDCALL);
             }
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 if (hasTextBeforeCursor(ic)) {
@@ -417,7 +428,7 @@ public final class KeypadImeService extends InputMethodService {
             }
         }
 
-        if (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_ENDCALL) {
+        if (keyCode == KeyEvent.KEYCODE_DEL) {
             if (event.getRepeatCount() == 0) {
                 longBackHandled = false;
                 if (isComposing()) {
@@ -438,6 +449,25 @@ public final class KeypadImeService extends InputMethodService {
                 }
             }
             return true;
+        }
+
+        if (keyCode == KeyEvent.KEYCODE_ENDCALL) {
+            if (event.getRepeatCount() == 0) {
+                longBackHandled = false;
+                if (isComposing()) {
+                    deleteLastComposing(ic);
+                    vibrateTick();
+                    return true;
+                }
+                if (hasTextBeforeCursor(ic)) {
+                    resetMultiTap();
+                    ic.deleteSurroundingText(1, 0);
+                    vibrateTick();
+                    return true;
+                }
+                return false;
+            }
+            return consumedDownKeys.contains(KeyEvent.KEYCODE_ENDCALL);
         }
 
         // Navigation when composing

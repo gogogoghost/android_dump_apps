@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">推送服务</string>
+    <string name="up_distributor_name">推送服务 (ntfy)</string>
+</resources>

@@ -13,6 +13,7 @@ LOCAL_PATH := $(dir $(lastword $(MAKEFILE_LIST)))
 ANDROID_DUMB_APPS_MK_DIR := $(patsubst %/,%,$(LOCAL_PATH))
 ANDROID_DUMB_APPS_INCLUDE_SYSTEMUI ?= true
 ANDROID_DUMB_APPS_INCLUDE_INSTALLER ?= true
+ANDROID_DUMB_APPS_INCLUDE_PUSH ?= true
 ANDROID_DUMB_APPS_INCLUDE_DEFAULT_PERMS ?= true
 
 define dumb-app-apk
@@ -46,6 +47,26 @@ endif
 
 ifeq ($(ANDROID_DUMB_APPS_INCLUDE_INSTALLER),true)
 $(eval $(call dumb-app-apk,KeypadInstaller,installer,platform,true))
+endif
+
+ifeq ($(ANDROID_DUMB_APPS_INCLUDE_PUSH),true)
+$(eval $(call dumb-app-apk,KeypadPush,push,platform,true))
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := privapp-permissions-oos-push.xml
+LOCAL_MODULE_CLASS := ETC
+LOCAL_MODULE_PATH := $(TARGET_OUT_ETC)/permissions
+LOCAL_PREBUILT_MODULE_FILE := $(ANDROID_DUMB_APPS_MK_DIR)/privapp-permissions-oos-push.xml
+LOCAL_MODULE_TAGS := optional
+include $(BUILD_PREBUILT)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := sysconfig-oos-push.xml
+LOCAL_MODULE_CLASS := ETC
+LOCAL_MODULE_PATH := $(TARGET_OUT_ETC)/sysconfig
+LOCAL_PREBUILT_MODULE_FILE := $(ANDROID_DUMB_APPS_MK_DIR)/sysconfig-oos-push.xml
+LOCAL_MODULE_TAGS := optional
+include $(BUILD_PREBUILT)
 endif
 
 ifeq ($(ANDROID_DUMB_APPS_INCLUDE_DEFAULT_PERMS),true)

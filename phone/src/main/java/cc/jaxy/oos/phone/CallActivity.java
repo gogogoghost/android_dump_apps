@@ -85,6 +85,7 @@ public final class CallActivity extends KeyActivity {
             default: stateLabel = R.string.in_call; break;
         }
         binding.state.setText(stateLabel);
+        CallNetwork.apply(this, binding.callTech, binding.callHd, CallNetwork.forCall(this, call));
         styleBadge(ringing, state == Call.STATE_ACTIVE);
         Uri handle = call.getDetails().getHandle();
         String number = handle == null ? "" : handle.getSchemeSpecificPart();

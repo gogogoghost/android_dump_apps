@@ -45,7 +45,8 @@ public final class RecentCallsActivity extends MenuActivity {
 
     private List<Item> loadCalls() {
         List<Item> rows = new ArrayList<>();
-        String[] cols = {CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DATE};
+        String[] cols = {CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE,
+                CallLog.Calls.DATE, CallLog.Calls.FEATURES};
         try (Cursor c = getContentResolver().query(CallLog.Calls.CONTENT_URI, cols, null, null,
                 CallLog.Calls.DATE + " DESC")) {
             if (c == null) return rows;
@@ -54,15 +55,18 @@ public final class RecentCallsActivity extends MenuActivity {
                 String name = c.getString(1);
                 int type = c.getInt(2);
                 long date = c.getLong(3);
+                int features = c.getInt(4);
                 String title = !TextUtils.isEmpty(name) ? name
                         : !TextUtils.isEmpty(number) ? number : getString(R.string.unknown_number);
                 int typeRes = type == CallLog.Calls.OUTGOING_TYPE ? R.string.call_outgoing
                         : type == CallLog.Calls.MISSED_TYPE ? R.string.call_missed : R.string.call_incoming;
                 CharSequence when = DateUtils.getRelativeTimeSpanString(date, System.currentTimeMillis(),
                         DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE);
-                String summary = getString(typeRes) + " · " + when;
+                StringBuilder summary = new StringBuilder(getString(typeRes)).append(" · ").append(when);
+                if ((features & CallLog.Calls.FEATURES_WIFI) != 0) summary.append(" · VoWiFi");
+                if ((features & CallLog.Calls.FEATURES_HD_CALL) != 0) summary.append(" · HD");
                 String num = number == null ? "" : number.trim();
-                rows.add(new Item(cc.jaxy.oos.common.R.drawable.keypad_ic_phone, title, summary,
+                rows.add(new Item(cc.jaxy.oos.common.R.drawable.keypad_ic_phone, title, summary.toString(),
                         num.isEmpty() ? null : () -> entryActions(title, num)));
             }
         }

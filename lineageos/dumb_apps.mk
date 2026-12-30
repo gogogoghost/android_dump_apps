@@ -23,6 +23,13 @@ ifneq ($(ANDROID_DUMB_APPS_INCLUDE_INSTALLER),false)
 PRODUCT_PACKAGES += KeypadInstaller
 endif
 
+ifneq ($(ANDROID_DUMB_APPS_INCLUDE_PUSH),false)
+PRODUCT_PACKAGES += \
+    KeypadPush \
+    privapp-permissions-oos-push.xml \
+    sysconfig-oos-push.xml
+endif
+
 ifneq ($(ANDROID_DUMB_APPS_INCLUDE_DEFAULT_PERMS),false)
 PRODUCT_PACKAGES += default-permissions-oos.xml
 endif

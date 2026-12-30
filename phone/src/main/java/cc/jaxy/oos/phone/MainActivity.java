@@ -1,11 +1,17 @@
 package cc.jaxy.oos.phone;
 
 import android.Manifest;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.telecom.TelecomManager;
+import android.telephony.PhoneStateListener;
+import android.telephony.ServiceState;
+import android.telephony.TelephonyManager;
 import android.view.KeyEvent;
 import android.view.View;
 import android.text.Editable;
@@ -21,6 +27,11 @@ public final class MainActivity extends KeyActivity {
     private static final String[] LETTERS = {"", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ", "", "+", ""};
     private DialPadBinding binding;
     private boolean longZero;
+    private TelephonyManager voiceTelephony;
+    private PhoneStateListener voiceListener;
+    private final BroadcastReceiver voiceStateReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { updateVoiceBadge(); }
+    };
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -58,6 +69,40 @@ public final class MainActivity extends KeyActivity {
             binding.keys.addView(button, params);
         }
         binding.number.requestFocus();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        IntentFilter filter = new IntentFilter(CallNetwork.ACTION_IMS_STATE_CHANGED);
+        filter.addAction("android.intent.action.SIM_STATE_CHANGED");
+        filter.addAction("android.intent.action.SERVICE_STATE");
+        registerReceiver(voiceStateReceiver, filter);
+        voiceTelephony = CallNetwork.getActiveTelephony(this);
+        if (voiceTelephony != null) {
+            voiceListener = new PhoneStateListener() {
+                @Override public void onServiceStateChanged(ServiceState ss) { updateVoiceBadge(); }
+                @Override public void onDataConnectionStateChanged(int s, int netType) { updateVoiceBadge(); }
+            };
+            try {
+                voiceTelephony.listen(voiceListener, PhoneStateListener.LISTEN_SERVICE_STATE
+                        | PhoneStateListener.LISTEN_DATA_CONNECTION_STATE);
+            } catch (RuntimeException ignored) { }
+        }
+        updateVoiceBadge();
+    }
+
+    @Override protected void onStop() {
+        try { unregisterReceiver(voiceStateReceiver); } catch (IllegalArgumentException ignored) { }
+        if (voiceTelephony != null && voiceListener != null) {
+            try { voiceTelephony.listen(voiceListener, PhoneStateListener.LISTEN_NONE); } catch (Throwable ignored) { }
+        }
+        voiceTelephony = null;
+        voiceListener = null;
+        super.onStop();
+    }
+
+    private void updateVoiceBadge() {
+        CallNetwork.apply(this, binding.voiceTech, null, CallNetwork.forIdle(this));
     }
 
     @Override protected void onNewIntent(Intent intent) {
