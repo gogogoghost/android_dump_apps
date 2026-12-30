@@ -16,6 +16,9 @@ import android.graphics.Rect;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.NetworkInfo;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
@@ -38,8 +41,10 @@ import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import com.android.internal.statusbar.IStatusBarService;
 import com.android.internal.statusbar.StatusBarIcon;
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileReader;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -88,6 +93,7 @@ public final class Shell {
     private Dialog quickSheet;
     private boolean torchOn;
     private String torchCameraId;
+    private volatile boolean listenerConnected;
 
     public static Shell get(Context context) {
         if (instance == null) instance = new Shell(context.getApplicationContext());
@@ -160,10 +166,7 @@ public final class Shell {
 
     private void registerSystemCallbacks() {
         try {
-            int[] switches = new int[9];
-            service.registerStatusBar(new StatusCallbacks(this), new ArrayList<String>(),
-                    new ArrayList<StatusBarIcon>(), switches, new ArrayList<IBinder>(), new Rect(), new Rect());
-            disable(switches[0], switches[6]);
+            PlatformCompat.registerStatusBar(service, this);
         } catch (RemoteException exception) {
             Log.e(TAG, "Status bar registration failed", exception);
         }
@@ -175,25 +178,38 @@ public final class Shell {
             Log.e(TAG, "Notification listener registration failed", exception);
         }
         IntentFilter state = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+        state.addAction(Intent.ACTION_POWER_CONNECTED);
+        state.addAction(Intent.ACTION_POWER_DISCONNECTED);
         state.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION);
         state.addAction(WifiManager.RSSI_CHANGED_ACTION);
         state.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
+        state.addAction(ConnectivityManager.CONNECTIVITY_ACTION);
         WifiManager wifi = context.getSystemService(WifiManager.class);
-        context.registerReceiver(new BroadcastReceiver() {
+        Intent stickyBattery = context.registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context ignored, Intent intent) {
-                switch (intent.getAction()) {
+                String action = intent.getAction();
+                if (action == null) return;
+                switch (action) {
                     case Intent.ACTION_BATTERY_CHANGED:
-                        int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-                        int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-                        batteryLevel = scale > 0 && level >= 0 ? Math.min(100, 100 * level / scale) : -1;
-                        int state = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
-                        charging = state == BatteryManager.BATTERY_STATUS_CHARGING;
+                        updateBatteryFromIntent(intent);
+                        break;
+                    case Intent.ACTION_POWER_CONNECTED:
+                    case Intent.ACTION_POWER_DISCONNECTED:
+                        Intent latest = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                        if (latest != null) updateBatteryFromIntent(latest);
+                        charging = Intent.ACTION_POWER_CONNECTED.equals(action) || charging;
+                        if (Intent.ACTION_POWER_DISCONNECTED.equals(action)) charging = false;
+                        keyguard.onBatteryChanged(batteryLevel, charging);
                         break;
                     case WifiManager.NETWORK_STATE_CHANGED_ACTION:
                         NetworkInfo network = intent.getParcelableExtra(WifiManager.EXTRA_NETWORK_INFO);
-                        wifiConnected = network != null && network.isConnected();
-                        WifiInfo link = wifiConnected && wifi != null ? wifi.getConnectionInfo() : null;
-                        wifiLevel = !wifiConnected ? -1 : link == null ? 1 : signalLevel(link.getRssi());
+                        if (network != null) {
+                            wifiConnected = network.isConnected();
+                            WifiInfo link = wifiConnected && wifi != null ? wifi.getConnectionInfo() : null;
+                            wifiLevel = !wifiConnected ? -1 : link == null ? 1 : signalLevel(link.getRssi());
+                        } else {
+                            refreshWifi(wifi);
+                        }
                         break;
                     case WifiManager.RSSI_CHANGED_ACTION:
                         if (wifiConnected) wifiLevel = signalLevel(intent.getIntExtra(WifiManager.EXTRA_NEW_RSSI, -127));
@@ -203,7 +219,12 @@ public final class Shell {
                                 != WifiManager.WIFI_STATE_ENABLED) {
                             wifiConnected = false;
                             wifiLevel = -1;
+                        } else {
+                            refreshWifi(wifi);
                         }
+                        break;
+                    case ConnectivityManager.CONNECTIVITY_ACTION:
+                        refreshWifi(wifi);
                         break;
                     default:
                         return;
@@ -211,6 +232,9 @@ public final class Shell {
                 updateStatus();
             }
         }, state);
+        if (stickyBattery != null) updateBatteryFromIntent(stickyBattery);
+        refreshWifi(wifi);
+        updateStatus();
         IntentFilter shortcuts = new IntentFilter(EVENTS);
         shortcuts.addAction(LOCK);
         context.registerReceiver(new BroadcastReceiver() {
@@ -219,7 +243,7 @@ public final class Shell {
                     showEvents();
                     setResultCode(Activity.RESULT_OK);
                 } else if (LOCK.equals(intent.getAction())) {
-                    keyguard.lock(true);
+                    keyguard.lockFromShortcut();
                     setResultCode(Activity.RESULT_OK);
                 }
             }
@@ -229,6 +253,7 @@ public final class Shell {
                 boolean visible = intent.getBooleanExtra("visible", false);
                 String badge = intent.getStringExtra("badge");
                 if (visible && badge != null && !badge.isEmpty()) {
+                    if (badge.length() > 8) badge = badge.substring(0, 8);
                     status.imeBadge.setText(badge);
                     status.imeBadge.setVisibility(View.VISIBLE);
                 } else {
@@ -236,6 +261,41 @@ public final class Shell {
                 }
             }
         }, new IntentFilter(IME_STATE), null, handler);
+    }
+
+    private void updateBatteryFromIntent(Intent intent) {
+        int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+        int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        batteryLevel = scale > 0 && level >= 0 ? Math.min(100, 100 * level / scale) : -1;
+        int statusVal = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
+        int plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+        charging = statusVal == BatteryManager.BATTERY_STATUS_CHARGING
+                || statusVal == BatteryManager.BATTERY_STATUS_FULL
+                || plugged != 0;
+        keyguard.onBatteryChanged(batteryLevel, charging);
+    }
+
+    private void refreshWifi(WifiManager wifi) {
+        if (wifi == null || !wifi.isWifiEnabled()) {
+            wifiConnected = false;
+            wifiLevel = -1;
+            return;
+        }
+        boolean connected = false;
+        ConnectivityManager cm = context.getSystemService(ConnectivityManager.class);
+        if (cm != null) {
+            try {
+                Network active = cm.getActiveNetwork();
+                NetworkCapabilities caps = active != null ? cm.getNetworkCapabilities(active) : null;
+                connected = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+            } catch (SecurityException ignored) { }
+        }
+        WifiInfo link = wifi.getConnectionInfo();
+        if (!connected && link != null && link.getNetworkId() != -1 && link.getIpAddress() != 0) {
+            connected = true;
+        }
+        wifiConnected = connected;
+        wifiLevel = !wifiConnected ? -1 : link == null ? 1 : signalLevel(link.getRssi());
     }
 
     public void post(Runnable task) { handler.post(task); }
@@ -329,7 +389,8 @@ public final class Shell {
                 return true;
             }
         }
-        if (key != KeyEvent.KEYCODE_BACK && key != KeyEvent.KEYCODE_MENU
+        if (key != KeyEvent.KEYCODE_BACK && key != KeyEvent.KEYCODE_ENDCALL
+                && key != KeyEvent.KEYCODE_MENU
                 && key != KeyEvent.KEYCODE_F1 && key != KeyEvent.KEYCODE_F2
                 && key != KeyEvent.KEYCODE_SOFT_LEFT && key != KeyEvent.KEYCODE_SOFT_RIGHT) return false;
         if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
@@ -366,8 +427,16 @@ public final class Shell {
     private static int signalLevel(int rssi) { return WifiManager.calculateSignalLevel(rssi, 4) + 1; }
 
     private void refreshEvents() {
-        StatusBarNotification[] notifications = listener.getActiveNotifications();
-        rows.notifications = notifications == null ? Collections.emptyList() : Arrays.asList(notifications);
+        StatusBarNotification[] notifications = null;
+        if (listenerConnected) {
+            try {
+                notifications = listener.getActiveNotifications();
+            } catch (RuntimeException exception) {
+                Log.w(TAG, "Could not query active notifications", exception);
+            }
+        }
+        rows.notifications = notifications == null ? Collections.emptyList()
+                : new ArrayList<>(Arrays.asList(notifications));
         if (!rows.notifications.isEmpty()) {
             rows.notifications.sort((left, right) -> Long.compare(right.getPostTime(), left.getPostTime()));
         }
@@ -385,7 +454,7 @@ public final class Shell {
         if (intent == null) return;
         try {
             intent.send();
-            service.onNotificationClick(event.getKey());
+            PlatformCompat.onNotificationClick(service, event.getKey());
             closeEvents();
         } catch (PendingIntent.CanceledException | RemoteException exception) {
             Log.w(TAG, "Event action no longer available");
@@ -396,8 +465,18 @@ public final class Shell {
         return torchCameraId != null || (SYSFS_TORCH.exists() && SYSFS_TORCH.canWrite());
     }
 
+    private boolean isTorchOn() {
+        if (torchCameraId != null) return torchOn;
+        if (!SYSFS_TORCH.canRead()) return torchOn;
+        try (BufferedReader reader = new BufferedReader(new FileReader(SYSFS_TORCH))) {
+            String line = reader.readLine();
+            torchOn = line != null && Integer.parseInt(line.trim()) > 0;
+        } catch (IOException | NumberFormatException ignored) { }
+        return torchOn;
+    }
+
     private void toggleTorch() {
-        boolean next = !torchOn;
+        boolean next = !isTorchOn();
         if (torchCameraId != null) {
             CameraManager cm = context.getSystemService(CameraManager.class);
             if (cm != null) {
@@ -433,7 +512,7 @@ public final class Shell {
             actions.add(() -> { try { if (on) bt.disable(); else bt.enable(); } catch (SecurityException ignored) { } });
         }
         if (torchAvailable()) {
-            items.add(context.getString(R.string.qs_flashlight, context.getText(torchOn ? R.string.qs_on : R.string.qs_off)));
+            items.add(context.getString(R.string.qs_flashlight, context.getText(isTorchOn() ? R.string.qs_on : R.string.qs_off)));
             actions.add(this::toggleTorch);
         }
         AudioManager audio = context.getSystemService(AudioManager.class);
@@ -489,9 +568,20 @@ public final class Shell {
     }
 
     private final class EventListener extends NotificationListenerService {
-        @Override public void onListenerConnected() { refreshEvents(); }
-        @Override public void onNotificationPosted(StatusBarNotification notification) { refreshEvents(); }
-        @Override public void onNotificationRemoved(StatusBarNotification notification) { refreshEvents(); }
+        @Override public void onListenerConnected() {
+            listenerConnected = true;
+            post(Shell.this::refreshEvents);
+        }
+        @Override public void onListenerDisconnected() {
+            listenerConnected = false;
+            post(Shell.this::refreshEvents);
+        }
+        @Override public void onNotificationPosted(StatusBarNotification notification) {
+            post(Shell.this::refreshEvents);
+        }
+        @Override public void onNotificationRemoved(StatusBarNotification notification) {
+            post(Shell.this::refreshEvents);
+        }
     }
 
     private final class EventRows extends BaseAdapter {

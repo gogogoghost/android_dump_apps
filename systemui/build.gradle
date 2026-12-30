@@ -1,10 +1,18 @@
 plugins { id 'com.android.application' }
 
+def systemUiApi = providers.gradleProperty('systemUiApi').orElse('27').get()
+def apiSrcDir = (systemUiApi == '29') ? 'src/api29/java' : 'src/api27/java'
+
 android {
     defaultConfig {
         applicationId = 'com.android.systemui'
-        targetSdk = 27
-        versionCode = 270001
+        targetSdk = Integer.parseInt(systemUiApi)
+        versionCode = (systemUiApi == '29') ? 290001 : 270001
+    }
+    sourceSets {
+        main {
+            java.srcDirs += [apiSrcDir]
+        }
     }
 }
 

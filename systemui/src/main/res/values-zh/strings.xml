@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">键盘系统界面</string>
-    <string name="events">事件</string>
-    <string name="no_events">没有新事件</string>
+    <string name="events">通知</string>
+    <string name="no_events">暂无通知</string>
     <string name="battery">%1$d%%</string>
     <string name="clear">清除</string>
     <string name="quick_controls">快捷控制</string>
@@ -30,6 +30,7 @@
     <string name="wifi_signal">Wi-Fi 信号 %1$d / 4</string>
     <string name="battery_status">电量 %1$d%%</string>
     <string name="charging">充电中，电量 %1$d%%</string>
+    <string name="lock_charging">充电中 · %1$d%%</string>
     <string name="event_count">%1$d</string>
     <string name="event_overflow">99+</string>
     <plurals name="notification_status">

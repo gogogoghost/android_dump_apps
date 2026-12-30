@@ -23,6 +23,10 @@
             <TextView android:id="@+id/prompt" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium" android:textColor="@color/keypad_primary" android:textSize="15sp" />
         </LinearLayout>
+        <TextView android:id="@+id/charging_status" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:gravity="center"
+            android:fontFamily="sans-serif-medium" android:textColor="#22C55E" android:textSize="13sp"
+            android:visibility="gone" />
         <cc.jaxy.oos.common.KeypadEditText android:id="@+id/credential" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:minHeight="38dp" android:gravity="center"
             android:layout_marginTop="8dp" android:inputType="numberPassword" android:singleLine="true"

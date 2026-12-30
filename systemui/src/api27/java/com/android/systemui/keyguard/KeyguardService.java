@@ -40,10 +40,11 @@ public final class KeyguardService extends Service {
         @Override public void onDreamingStopped() { }
         @Override public void onStartedGoingToSleep(int reason) { }
         @Override public void onFinishedGoingToSleep(int reason, boolean camera) { shell.post(() -> shell.keyguard().sleep()); }
-        @Override public void onStartedWakingUp() { }
+        @Override public void onStartedWakingUp() { shell.post(() -> shell.keyguard().onWakingUp()); }
         @Override public void onFinishedWakingUp() { }
         @Override public void onScreenTurningOn(IKeyguardDrawnCallback callback) {
             shell.post(() -> {
+                shell.keyguard().onWakingUp();
                 try { callback.onDrawn(); } catch (RemoteException ignored) { }
             });
         }
@@ -51,8 +52,8 @@ public final class KeyguardService extends Service {
         @Override public void onScreenTurningOff() { }
         @Override public void onScreenTurnedOff() { }
         @Override public void setKeyguardEnabled(boolean enabled) { shell.post(() -> shell.keyguard().setEnabled(enabled)); }
-        @Override public void onSystemReady() { shell.post(() -> shell.keyguard().lock(false)); }
-        @Override public void doKeyguardTimeout(Bundle options) { shell.post(() -> shell.keyguard().lock(true)); }
+        @Override public void onSystemReady() { shell.post(() -> shell.keyguard().onSystemReady()); }
+        @Override public void doKeyguardTimeout(Bundle options) { shell.post(() -> shell.keyguard().onTimeout()); }
         @Override public void setSwitchingUser(boolean switching) { shell.post(() -> shell.keyguard().setSwitching(switching)); }
         @Override public void setCurrentUser(int user) { shell.post(() -> shell.keyguard().setUser(user)); }
         @Override public void onBootCompleted() { }
