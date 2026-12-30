@@ -359,10 +359,13 @@ public final class MainActivity extends MenuActivity {
                     getText(R.string.adb_debugging) + " · " + getText(adb ? R.string.enabled : R.string.disabled),
                     () -> showPage(R.string.developer_options)));
         }
-        String osName = readProp("ro.orangeos.name", "OrangeOS");
+        String osName = readProp("ro.orangeos.name", "");
         String osVer = readProp("ro.orangeos.version", "");
+        String osLabel = osName.isEmpty() ? "" : (osVer.isEmpty() ? osName : osName + " " + osVer);
+        String aboutSummary = osLabel.isEmpty() ? "Android " + Build.VERSION.RELEASE
+                : osLabel + " · Android " + Build.VERSION.RELEASE;
         rows.add(new Item(keypad_ic_info, getText(R.string.about),
-                (osVer.isEmpty() ? osName : osName + " " + osVer) + " · Android " + Build.VERSION.RELEASE,
+                aboutSummary,
                 () -> showPage(R.string.about)));
         return rows;
     }
@@ -1412,9 +1415,11 @@ public final class MainActivity extends MenuActivity {
 
     private List<Item> about() {
         List<Item> rows = new ArrayList<>();
-        String osName = readProp("ro.orangeos.name", "OrangeOS");
+        String osName = readProp("ro.orangeos.name", "");
         String osVer = readProp("ro.orangeos.version", "");
-        rows.add(new Item(keypad_ic_info, "OS", osVer.isEmpty() ? osName : osName + " " + osVer, null));
+        if (!osName.isEmpty()) {
+            rows.add(new Item(keypad_ic_info, "OS", osVer.isEmpty() ? osName : osName + " " + osVer, null));
+        }
         rows.add(new Item(keypad_ic_info, getText(R.string.device_model), Build.MANUFACTURER + " " + Build.MODEL, null));
         rows.add(new Item(keypad_ic_apps, getText(R.string.platform), Build.VERSION.RELEASE, null));
         rows.add(new Item(keypad_ic_dev, getText(R.string.build), Build.DISPLAY, this::onBuildTap));
@@ -1458,10 +1463,11 @@ public final class MainActivity extends MenuActivity {
         int level = batt.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
         int scale = batt.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
         int status = batt.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
+        int plugged = batt.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
         if (level < 0 || scale <= 0) return null;
         int pct = Math.min(100, level * 100 / scale);
-        int stateRes = status == BatteryManager.BATTERY_STATUS_CHARGING ? R.string.charging
-                : status == BatteryManager.BATTERY_STATUS_FULL ? R.string.battery_full
+        int stateRes = status == BatteryManager.BATTERY_STATUS_FULL ? R.string.battery_full
+                : (status == BatteryManager.BATTERY_STATUS_CHARGING || plugged != 0) ? R.string.charging
                 : R.string.discharging;
         return pct + "% · " + getString(stateRes);
     }

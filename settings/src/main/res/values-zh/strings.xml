@@ -105,10 +105,10 @@
     <string name="language_updated">语言已切换</string>
     <string name="t9_keyboard">T9 键盘输入法</string>
     <string name="t9_langs_count">已启用 %1$d 种语言</string>
-    <string name="t9_active_ime">OrangeOS T9 输入法</string>
+    <string name="t9_active_ime">T9 键盘</string>
     <string name="t9_ime_enabled">已启用</string>
     <string name="t9_ime_disabled">点击启用</string>
-    <string name="t9_ime_activated">已启用 OrangeOS T9 输入法</string>
+    <string name="t9_ime_activated">已启用 T9 键盘</string>
     <string name="t9_autocap">自动首字母大写</string>
     <string name="t9_learning">智能词频学习</string>
     <string name="t9_vibrate">按键震动反馈</string>

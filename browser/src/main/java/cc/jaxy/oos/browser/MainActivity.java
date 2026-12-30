@@ -152,7 +152,7 @@ public final class MainActivity extends KeyActivity {
         binding.webContainer.setVisibility(View.GONE);
         binding.cursorOverlay.setVisibility(View.GONE);
         binding.readerScroll.setVisibility(View.GONE);
-        binding.modePill.setText("OOS");
+        binding.modePill.setVisibility(View.GONE);
         binding.titleBar.setText(R.string.app_name);
         binding.softCenter.setText(R.string.open);
         reloadHomeBookmarks();
@@ -356,9 +356,11 @@ public final class MainActivity extends KeyActivity {
 
     private void updateModeBadges() {
         if (viewMode == MODE_READER) {
+            binding.modePill.setVisibility(View.VISIBLE);
             binding.modePill.setText(R.string.mode_reader);
             binding.softCenter.setText(R.string.open);
         } else if (viewMode == MODE_WEB) {
+            binding.modePill.setVisibility(View.VISIBLE);
             binding.modePill.setText(cursorMode ? R.string.mode_cursor : R.string.mode_scroll);
             binding.softCenter.setText(cursorMode ? R.string.click : R.string.go);
             binding.cursorOverlay.setVisibility(cursorMode ? View.VISIBLE : View.GONE);

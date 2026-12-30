@@ -105,10 +105,10 @@
     <string name="language_updated">Language updated</string>
     <string name="t9_keyboard">T9 keyboard</string>
     <string name="t9_langs_count">%1$d languages</string>
-    <string name="t9_active_ime">OrangeOS T9 IME</string>
+    <string name="t9_active_ime">T9 Keyboard</string>
     <string name="t9_ime_enabled">Active</string>
     <string name="t9_ime_disabled">Tap to enable</string>
-    <string name="t9_ime_activated">OrangeOS T9 enabled</string>
+    <string name="t9_ime_activated">T9 Keyboard enabled</string>
     <string name="t9_autocap">Auto-capitalize</string>
     <string name="t9_learning">Smart word learning</string>
     <string name="t9_vibrate">Key vibration</string>
