@@ -6,9 +6,11 @@ import android.os.Bundle;
 import android.os.Process;
 import android.os.UserHandle;
 import android.text.InputType;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import cc.jaxy.oos.common.KeypadLid;
 import cc.jaxy.oos.common.MenuActivity;
 
 public final class ScreenLockActivity extends MenuActivity {
@@ -41,7 +43,8 @@ public final class ScreenLockActivity extends MenuActivity {
         List<Item> rows = new ArrayList<>();
         // Managed devices may impose additional metrics beyond quality and length.
         if (required == 0) {
-            rows.add(new Item(0, getText(R.string.screen_lock_none), getText(R.string.screen_lock_hint),
+            rows.add(new Item(0, getText(R.string.screen_lock_none),
+                    getText(KeypadLid.isFlip() ? R.string.screen_lock_flip_hint : R.string.screen_lock_hint),
                     () -> authenticate(current -> applyCredential(null, current, 0))));
             rows.add(item(R.string.screen_lock_pin, () -> authenticate(current -> chooseCredential(current, NUMERIC))));
             rows.add(item(R.string.screen_lock_password, () -> authenticate(current -> chooseCredential(current, ALPHANUMERIC))));
@@ -123,7 +126,12 @@ public final class ScreenLockActivity extends MenuActivity {
             if (getCurrentQuality() != currentQuality || (policy != null && policy.getPasswordQuality(null) != 0)) return false;
             if (replacement == null) {
                 if (currentQuality != 0) {
-                    lockUtils.getMethod("clearLock", String.class, int.class).invoke(lock, current, user);
+                    try {
+                        lockUtils.getMethod("clearLock", String.class, int.class).invoke(lock, current, user);
+                    } catch (NoSuchMethodException e) {
+                        lockUtils.getMethod("clearLock", byte[].class, int.class)
+                                .invoke(lock, current.getBytes(StandardCharsets.UTF_8), user);
+                    }
                 }
                 return getCurrentQuality() == 0;
             }

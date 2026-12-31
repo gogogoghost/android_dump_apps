@@ -43,6 +43,7 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.StatFs;
 import android.os.SystemClock;
@@ -1507,7 +1508,7 @@ public final class MainActivity extends MenuActivity {
 
     private List<Item> developerOptions() {
         boolean adb = Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 0;
-        boolean adbRoot = isAdbRootEnabled();
+        Boolean adbRoot = adbRootEnabled();
         boolean stayAwake = Settings.Global.getInt(getContentResolver(), Settings.Global.STAY_ON_WHILE_PLUGGED_IN, 0) != 0;
         float winScale = Settings.Global.getFloat(getContentResolver(), Settings.Global.WINDOW_ANIMATION_SCALE, 1.0f);
         float transScale = Settings.Global.getFloat(getContentResolver(), Settings.Global.TRANSITION_ANIMATION_SCALE, 1.0f);
@@ -1521,7 +1522,9 @@ public final class MainActivity extends MenuActivity {
             try {
                 Settings.Global.putInt(getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0);
                 Settings.Global.putInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0);
-                setAdbRootEnabled(false);
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Boolean.TRUE.equals(adbRoot)) {
+                    setAdbRootEnabled(false);
+                }
                 showDevToast(getString(R.string.dev_disabled));
                 showPage(PAGE_MAIN);
             } catch (SecurityException e) {
@@ -1530,18 +1533,22 @@ public final class MainActivity extends MenuActivity {
         }));
         rows.add(Item.toggle(keypad_ic_dev, getText(R.string.adb_debugging), null, adb,
                 () -> setGlobalInt(Settings.Global.ADB_ENABLED, adb ? 0 : 1)));
-        rows.add(Item.toggle(keypad_ic_dev, getText(R.string.adb_root), getText(R.string.adb_root_summary), adbRoot, () -> {
-            if (adbRoot) {
-                setAdbRootEnabled(false);
-                render();
-            } else {
-                confirm(getText(R.string.adb_root), getText(R.string.adb_root_confirm),
-                        getText(R.string.enabled), () -> {
-                            setAdbRootEnabled(true);
-                            render();
-                        }, getText(cc.jaxy.oos.common.R.string.keypad_cancel), true);
-            }
-        }));
+        if (adbRoot == null) {
+            rows.add(new Item(keypad_ic_dev, getText(R.string.adb_root), getText(R.string.adb_root_unavailable), null));
+        } else {
+            rows.add(Item.toggle(keypad_ic_dev, getText(R.string.adb_root), getText(R.string.adb_root_summary), adbRoot, () -> {
+                if (adbRoot) {
+                    setAdbRootEnabled(false);
+                    render();
+                } else {
+                    confirm(getText(R.string.adb_root), getText(R.string.adb_root_confirm),
+                            getText(R.string.enabled), () -> {
+                                setAdbRootEnabled(true);
+                                render();
+                            }, getText(cc.jaxy.oos.common.R.string.keypad_cancel), true);
+                }
+            }));
+        }
         rows.add(new Item(keypad_ic_dev, getText(R.string.adb_revoke), null, () ->
                 confirm(getText(R.string.adb_revoke), getText(R.string.adb_revoke_confirm),
                         getText(android.R.string.ok), this::revokeAdbKeys,
@@ -1735,7 +1742,14 @@ public final class MainActivity extends MenuActivity {
         }
     }
 
-    private static boolean isAdbRootEnabled() {
+    private static Boolean adbRootEnabled() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                return (Boolean) callDebuggingService("isRootDebuggingEnabled", new Class<?>[0]);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                return null;
+            }
+        }
         try {
             int mask = Integer.parseInt(readProp("persist.sys.root_access", "0").trim());
             return (mask & 2) != 0;
@@ -1745,6 +1759,14 @@ public final class MainActivity extends MenuActivity {
     }
 
     private void setAdbRootEnabled(boolean enabled) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                callDebuggingService("setRootDebuggingEnabled", new Class<?>[] {boolean.class}, enabled);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                notice(R.string.adb_root_unavailable);
+            }
+            return;
+        }
         int cur = 0;
         try {
             cur = Integer.parseInt(readProp("persist.sys.root_access", "0").trim());
@@ -1761,18 +1783,25 @@ public final class MainActivity extends MenuActivity {
 
     private void revokeAdbKeys() {
         try {
-            Class<?> sm = Class.forName("android.os.ServiceManager");
-            android.os.IBinder b = (android.os.IBinder) sm.getMethod("getService", String.class)
-                    .invoke(null, Context.USB_SERVICE);
-            Class<?> stub = Class.forName("android.hardware.usb.IUsbManager$Stub");
-            Object usb = stub.getMethod("asInterface", android.os.IBinder.class).invoke(null, b);
-            if (usb != null) {
-                usb.getClass().getMethod("clearUsbDebuggingKeys").invoke(usb);
-                notice(R.string.adb_revoked);
-                return;
-            }
-        } catch (Exception ignored) { }
-        notice(R.string.privileged_required);
+            String method = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? "clearDebuggingKeys" : "clearUsbDebuggingKeys";
+            callDebuggingService(method, new Class<?>[0]);
+            notice(R.string.adb_revoked);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            notice(R.string.privileged_required);
+        }
+    }
+
+    private static Object callDebuggingService(String method, Class<?>[] argumentTypes, Object... arguments)
+            throws ReflectiveOperationException {
+        boolean hasAdbService = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
+        String service = hasAdbService ? "adb" : Context.USB_SERVICE;
+        String descriptor = hasAdbService ? "android.debug.IAdbManager" : "android.hardware.usb.IUsbManager";
+        IBinder binder = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class)
+                .invoke(null, service);
+        if (binder == null) throw new IllegalStateException("Debugging service unavailable");
+        Object remote = Class.forName(descriptor + "$Stub").getMethod("asInterface", IBinder.class)
+                .invoke(null, binder);
+        return Class.forName(descriptor).getMethod(method, argumentTypes).invoke(remote, arguments);
     }
 
     private void noticeFmt(int resId, Object... args) {

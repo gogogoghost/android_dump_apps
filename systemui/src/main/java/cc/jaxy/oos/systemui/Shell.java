@@ -4,13 +4,16 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.app.IActivityManager;
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.PendingIntent;
 import android.bluetooth.BluetoothAdapter;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.database.ContentObserver;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.hardware.camera2.CameraCharacteristics;
@@ -20,6 +23,7 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkInfo;
+import android.net.Uri;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.BatteryManager;
@@ -64,6 +68,7 @@ import java.util.List;
 import cc.jaxy.oos.common.KeyNavigation;
 import cc.jaxy.oos.common.KeypadDialogs;
 import cc.jaxy.oos.common.databinding.KeypadRowBinding;
+import cc.jaxy.oos.systemui.cover.CoverDisplay;
 import cc.jaxy.oos.systemui.databinding.EventsScreenBinding;
 import cc.jaxy.oos.systemui.databinding.ShutdownProgressBinding;
 import cc.jaxy.oos.systemui.databinding.StatusWindowBinding;
@@ -74,6 +79,9 @@ public final class Shell {
     private static final String LOCK = "cc.jaxy.oos.action.LOCK";
     private static final String IME_STATE = "cc.jaxy.oos.action.IME_STATE";
     private static final String CANCEL_APP_NOTIFICATIONS = "cc.jaxy.oos.action.CANCEL_APP_NOTIFICATIONS";
+    private static final String LOCK_SHOW_NOTIFICATIONS = "lock_screen_show_notifications";
+    private static final String LOCK_SHOW_PRIVATE_NOTIFICATIONS = "lock_screen_allow_private_notifications";
+    private static final int ALL_USERS = -1;
     private static final int TYPE_STATUS_BAR = 2000;
     private static final int TYPE_STATUS_BAR_PANEL = 2014;
     private static final int TYPE_VOLUME_OVERLAY = 2020;
@@ -93,6 +101,7 @@ public final class Shell {
     private final IStatusBarService service;
     final IActivityManager activityManager;
     final Keyguard keyguard;
+    private final CoverDisplay coverDisplay;
     private final EventListener listener = new EventListener();
     private final EventRows rows = new EventRows();
     private EventsScreenBinding events;
@@ -145,6 +154,15 @@ public final class Shell {
         window.setTitle("StatusBar");
         windows.addView(status.getRoot(), window);
         keyguard = new Keyguard(this, themed, inflater);
+        coverDisplay = CoverDisplay.create(context);
+        if (coverDisplay != null) {
+            coverDisplay.start();
+            ContentObserver privacy = new ContentObserver(handler) {
+                @Override public void onChange(boolean selfChange) { updateCoverNotifications(); }
+            };
+            observeCoverPrivacy(LOCK_SHOW_NOTIFICATIONS, privacy);
+            observeCoverPrivacy(LOCK_SHOW_PRIVATE_NOTIFICATIONS, privacy);
+        }
         status.getRoot().keyHandler = this::handleKey;
         status.strip.setOnClickListener(view -> toggleEvents());
         status.banner.setOnClickListener(view -> {
@@ -588,6 +606,7 @@ public final class Shell {
     private int stripHeight() { return Math.round(28 * context.getResources().getDisplayMetrics().density); }
 
     void showEvents() {
+        if (keyguard.isFlipClosed()) return;
         if (events != null || lockVisible || keyguard.isShowing() || eventsDisabled) return;
         events = EventsScreenBinding.inflate(inflater);
         events.list.setEmptyView(events.empty);
@@ -625,6 +644,12 @@ public final class Shell {
         } catch (RemoteException exception) {
             Log.w(TAG, "Could not report events closed");
         }
+    }
+
+    void onFlipClosed() {
+        closeEvents();
+        hideBanner();
+        if (powerMenu != null) powerMenu.dismiss();
     }
 
     void toggleEvents() { if (events == null) showEvents(); else closeEvents(); }
@@ -680,10 +705,10 @@ public final class Shell {
     }
 
     private void showBanner(StatusBarNotification sbn) {
-        if (!shouldShowBanner(sbn)) return;
+        if (keyguard.isFlipClosed() || !shouldShowBanner(sbn)) return;
         Notification n = sbn.getNotification();
         if (keyguard.isShowing()) {
-            if (Settings.Secure.getInt(context.getContentResolver(), "lock_screen_show_notifications", 1) == 0
+            if (Settings.Secure.getInt(context.getContentResolver(), LOCK_SHOW_NOTIFICATIONS, 1) == 0
                     || n.visibility == Notification.VISIBILITY_SECRET) return;
             if (keyguard.isSecure() && n.visibility != Notification.VISIBILITY_PUBLIC) {
                 n = n.publicVersion;
@@ -857,12 +882,65 @@ public final class Shell {
             rows.notifications.sort((left, right) -> Long.compare(right.getPostTime(), left.getPostTime()));
         }
         rows.notifyDataSetChanged();
+        updateCoverNotifications();
         if (events != null) {
             boolean nonempty = rows.getCount() > 0;
             events.actions.left.setText(nonempty ? cc.jaxy.oos.common.R.string.keypad_options : R.string.quick_controls_short);
             events.actions.center.setVisibility(nonempty ? View.VISIBLE : View.INVISIBLE);
         }
         updateStatus();
+    }
+
+    void updateCoverNotifications() {
+        if (coverDisplay == null) return;
+        int user = keyguard.currentUserId();
+        if (!coverPrivacySetting(LOCK_SHOW_NOTIFICATIONS, 1, user)) {
+            coverDisplay.setNotificationCount(0);
+            return;
+        }
+        boolean showPrivate = coverPrivacySetting(LOCK_SHOW_PRIVATE_NOTIFICATIONS, 0, user);
+        NotificationListenerService.RankingMap rankings = listener.getCurrentRanking();
+        NotificationListenerService.Ranking ranking = new NotificationListenerService.Ranking();
+        int count = 0;
+        for (StatusBarNotification event : rows.notifications) {
+            int eventUser = event.getUserId();
+            if (event.isOngoing() || eventUser != user && eventUser != ALL_USERS) continue;
+            Notification notification = event.getNotification();
+            if (notification == null || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
+            int visibility = notification.visibility;
+            if (rankings != null && rankings.getRanking(event.getKey(), ranking)) {
+                NotificationChannel channel = ranking.getChannel();
+                int override = channel == null ? visibility : channel.getLockscreenVisibility();
+                if (override == Notification.VISIBILITY_SECRET || override == Notification.VISIBILITY_PRIVATE) {
+                    visibility = Math.min(visibility, override);
+                }
+            }
+            if (visibility == Notification.VISIBILITY_PUBLIC || visibility == Notification.VISIBILITY_PRIVATE
+                    && (showPrivate || notification.publicVersion != null)) count++;
+        }
+        coverDisplay.setNotificationCount(count);
+    }
+
+    private void observeCoverPrivacy(String setting, ContentObserver observer) {
+        ContentResolver resolver = context.getContentResolver();
+        Uri uri = Settings.Secure.getUriFor(setting);
+        try {
+            ContentResolver.class.getMethod("registerContentObserver", Uri.class, boolean.class,
+                    ContentObserver.class, int.class).invoke(resolver, uri, false, observer, ALL_USERS);
+        } catch (ReflectiveOperationException | SecurityException e) {
+            resolver.registerContentObserver(uri, false, observer);
+        }
+    }
+
+    private boolean coverPrivacySetting(String setting, int defaultValue, int user) {
+        ContentResolver resolver = context.getContentResolver();
+        if (user == 0) return Settings.Secure.getInt(resolver, setting, defaultValue) != 0;
+        try {
+            return (Integer) Settings.Secure.class.getMethod("getIntForUser", ContentResolver.class,
+                    String.class, int.class, int.class).invoke(null, resolver, setting, defaultValue, user) != 0;
+        } catch (ReflectiveOperationException | SecurityException e) {
+            return false;
+        }
     }
 
     private void openEvent(StatusBarNotification event) {
@@ -1015,7 +1093,7 @@ public final class Shell {
     }
 
     void showQuickControls() {
-        if (quickSheet != null || lockVisible || keyguard.isShowing() || eventsDisabled) return;
+        if (quickSheet != null || lockVisible || keyguard.isShowing() || eventsDisabled || keyguard.isFlipClosed()) return;
         if (events == null) showEvents();
         List<CharSequence> items = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
@@ -1144,6 +1222,9 @@ public final class Shell {
                 }
                 refreshEvents();
             });
+        }
+        @Override public void onNotificationRankingUpdate(RankingMap rankingMap) {
+            if (coverDisplay != null) post(Shell.this::updateCoverNotifications);
         }
     }
 

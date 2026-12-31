@@ -30,6 +30,7 @@ import java.util.Locale;
 import cc.jaxy.oos.common.ContactCache;
 import cc.jaxy.oos.common.KeyActivity;
 import cc.jaxy.oos.common.KeypadDialogs;
+import cc.jaxy.oos.common.KeypadLid;
 import cc.jaxy.oos.phone.databinding.CallScreenBinding;
 
 public final class CallActivity extends KeyActivity {
@@ -45,6 +46,7 @@ public final class CallActivity extends KeyActivity {
     private Call selectionCall;
     private Call requestedAccountCall;
     private boolean showingDisconnect;
+    private boolean primaryScreenAllowed;
     private final Runnable closeAfterDisconnect = this::finish;
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
@@ -53,18 +55,21 @@ public final class CallActivity extends KeyActivity {
         }
     };
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) { refresh(); }
+        @Override public void onReceive(Context context, Intent intent) {
+            if (KeypadLid.ACTION.equals(intent.getAction())) {
+                int state = KeypadLid.stateFrom(intent);
+                if (state == KeypadLid.UNKNOWN) return;
+                setPrimaryScreenAllowed(state == KeypadLid.OPEN);
+            }
+            refresh();
+        }
     };
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (Build.VERSION.SDK_INT >= 27) {
-            setShowWhenLocked(true);
-            setTurnScreenOn(true);
-        }
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
+        setPrimaryScreenAllowed(!KeypadLid.isFlip() || KeypadLid.getState(this) == KeypadLid.OPEN);
         binding = CallScreenBinding.inflate(getLayoutInflater());
         bindActions(binding.actions);
         setContentView(binding.getRoot());
@@ -72,7 +77,10 @@ public final class CallActivity extends KeyActivity {
 
     @Override protected void onStart() {
         super.onStart();
-        registerReceiver(receiver, new IntentFilter(Calls.CHANGED));
+        IntentFilter events = new IntentFilter(Calls.CHANGED);
+        if (KeypadLid.isFlip()) events.addAction(KeypadLid.ACTION);
+        Intent stickyLid = registerReceiver(receiver, events);
+        if (KeypadLid.isFlip()) setPrimaryScreenAllowed(KeypadLid.stateFrom(stickyLid) == KeypadLid.OPEN);
         refresh();
         handler.post(ticker);
     }
@@ -88,6 +96,19 @@ public final class CallActivity extends KeyActivity {
         handler.removeCallbacks(closeAfterDisconnect);
         dismissAccountPicker();
         super.onDestroy();
+    }
+
+    private void setPrimaryScreenAllowed(boolean allowed) {
+        if (primaryScreenAllowed == allowed) return;
+        primaryScreenAllowed = allowed;
+        if (Build.VERSION.SDK_INT >= 27) setTurnScreenOn(allowed);
+        int flags = WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        if (allowed) {
+            getWindow().addFlags(flags);
+        } else {
+            getWindow().clearFlags(flags);
+            stopDtmf();
+        }
     }
 
     private void refresh() {
@@ -138,7 +159,7 @@ public final class CallActivity extends KeyActivity {
         } else if (state == Call.STATE_SELECT_PHONE_ACCOUNT) {
             softKeys(0, null, R.string.choose_sim, () -> showAccountPicker(call),
                     cc.jaxy.oos.common.R.string.keypad_cancel, this::end);
-            showAccountPicker(call);
+            if (primaryScreenAllowed) showAccountPicker(call);
         } else {
             int leftLabel = Calls.isSpeakerOn() ? R.string.earpiece : R.string.speaker;
             int centerLabel = Calls.isMuted() ? R.string.unmute : R.string.mute;

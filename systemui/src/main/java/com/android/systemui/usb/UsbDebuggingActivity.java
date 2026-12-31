@@ -4,11 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.hardware.usb.IUsbManager;
-import android.hardware.usb.UsbManager;
 import android.os.Bundle;
-import android.os.IBinder;
-import android.os.ServiceManager;
 import android.os.SystemProperties;
 import android.util.Log;
 import android.view.WindowManager;
@@ -21,7 +17,6 @@ public final class UsbDebuggingActivity extends MenuActivity {
     private static final String TAG = "UsbDebuggingActivity";
     private static final String ACTION_USB_STATE = "android.hardware.usb.action.USB_STATE";
     private static final String USB_CONNECTED = "connected";
-    private static final int PRIVATE_FLAG_HIDE_NON_SYSTEM_OVERLAY_WINDOWS = 0x00080000;
 
     private String key;
     private String fingerprints;
@@ -31,9 +26,10 @@ public final class UsbDebuggingActivity extends MenuActivity {
 
     @Override protected void onCreate(Bundle state) {
         try {
-            android.view.Window.class.getMethod("addPrivateFlags", int.class)
-                    .invoke(getWindow(), PRIVATE_FLAG_HIDE_NON_SYSTEM_OVERLAY_WINDOWS);
-        } catch (Exception ignored) { }
+            UsbDebuggingPlatform.hideOverlays(getWindow());
+        } catch (ReflectiveOperationException | SecurityException e) {
+            Log.w(TAG, "Unable to hide non-system overlays", e);
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
                 | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         super.onCreate(state);
@@ -96,17 +92,7 @@ public final class UsbDebuggingActivity extends MenuActivity {
     }
 
     private void allow() {
-        if (decided) return;
-        decided = true;
-        try {
-            IBinder b = ServiceManager.getService(Context.USB_SERVICE);
-            IUsbManager service = IUsbManager.Stub.asInterface(b);
-            if (service != null) {
-                service.allowUsbDebugging(alwaysAllow, key);
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Unable to notify Usb service (allow)", e);
-        }
+        respond(true);
         finish();
     }
 
@@ -116,16 +102,16 @@ public final class UsbDebuggingActivity extends MenuActivity {
     }
 
     private void denySilent() {
+        respond(false);
+    }
+
+    private void respond(boolean allow) {
         if (decided) return;
         decided = true;
         try {
-            IBinder b = ServiceManager.getService(Context.USB_SERVICE);
-            IUsbManager service = IUsbManager.Stub.asInterface(b);
-            if (service != null) {
-                service.denyUsbDebugging();
-            }
+            UsbDebuggingPlatform.respond(allow, alwaysAllow, key);
         } catch (Exception e) {
-            Log.e(TAG, "Unable to notify Usb service (deny)", e);
+            Log.e(TAG, "Unable to submit ADB authorization decision", e);
         }
     }
 }

@@ -234,6 +234,7 @@
     <string name="screen_lock_set">已保护</string>
     <string name="screen_lock_none">无密码</string>
     <string name="screen_lock_hint">当前使用物理滑盖/键盘锁屏保护</string>
+    <string name="screen_lock_flip_hint">合盖锁定按键</string>
     <string name="screen_lock_unavailable">无法更改屏幕锁</string>
     <string name="screen_lock_managed">屏幕锁由设备策略管理</string>
     <string name="screen_lock_pin">PIN 码</string>
@@ -255,8 +256,9 @@
     <string name="dev_disabled">开发者选项已关闭</string>
     <string name="adb_debugging">ADB 调试</string>
     <string name="adb_root">ADB Root 调试</string>
-    <string name="adb_root_summary">允许通过 ADB 获取 Root 权限</string>
+    <string name="adb_root_summary">允许已授权的电脑执行 adb root</string>
     <string name="adb_root_confirm">确定允许通过 ADB 获取 Root 权限吗？建议仅在调试需要时开启。</string>
+    <string name="adb_root_unavailable">ADB Root 不可用</string>
     <string name="adb_revoke">撤销 USB 调试授权</string>
     <string name="adb_revoke_confirm">确定撤销所有已授权计算机的 USB 调试权限吗？</string>
     <string name="adb_revoked">已撤销 USB 调试授权</string>

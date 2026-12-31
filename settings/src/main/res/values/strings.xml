@@ -234,6 +234,7 @@
     <string name="screen_lock_set">Protected</string>
     <string name="screen_lock_none">None</string>
     <string name="screen_lock_hint">Physical slider/keypad lock active</string>
+    <string name="screen_lock_flip_hint">Close the lid to lock the keypad</string>
     <string name="screen_lock_unavailable">Couldn’t change screen lock</string>
     <string name="screen_lock_managed">Screen lock is managed by device policy</string>
     <string name="screen_lock_pin">PIN</string>
@@ -255,8 +256,9 @@
     <string name="dev_disabled">Developer options disabled</string>
     <string name="adb_debugging">ADB debugging</string>
     <string name="adb_root">Rooted debugging</string>
-    <string name="adb_root_summary">Allow root access over ADB</string>
+    <string name="adb_root_summary">Allow authorized computers to run adb root</string>
     <string name="adb_root_confirm">Allow root access over ADB? Only enable when needed for debugging.</string>
+    <string name="adb_root_unavailable">ADB root is unavailable</string>
     <string name="adb_revoke">Revoke USB debugging keys</string>
     <string name="adb_revoke_confirm">Revoke access to USB debugging from all previously authorized computers?</string>
     <string name="adb_revoked">USB debugging authorizations revoked</string>
