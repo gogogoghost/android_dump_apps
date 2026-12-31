@@ -220,6 +220,12 @@
     <string name="dev_already">You are already a developer</string>
     <string name="dev_disabled">Developer options disabled</string>
     <string name="adb_debugging">ADB debugging</string>
+    <string name="adb_root">Rooted debugging</string>
+    <string name="adb_root_summary">Allow root access over ADB</string>
+    <string name="adb_root_confirm">Allow root access over ADB? Only enable when needed for debugging.</string>
+    <string name="adb_revoke">Revoke USB debugging keys</string>
+    <string name="adb_revoke_confirm">Revoke access to USB debugging from all previously authorized computers?</string>
+    <string name="adb_revoked">USB debugging authorizations revoked</string>
     <string name="stay_awake">Stay awake while charging</string>
     <string name="window_anim_scale">Window animation scale</string>
     <string name="transition_anim_scale">Transition animation scale</string>

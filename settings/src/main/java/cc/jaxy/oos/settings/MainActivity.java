@@ -1353,6 +1353,7 @@ public final class MainActivity extends MenuActivity {
 
     private List<Item> developerOptions() {
         boolean adb = Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 0;
+        boolean adbRoot = isAdbRootEnabled();
         boolean stayAwake = Settings.Global.getInt(getContentResolver(), Settings.Global.STAY_ON_WHILE_PLUGGED_IN, 0) != 0;
         float winScale = Settings.Global.getFloat(getContentResolver(), Settings.Global.WINDOW_ANIMATION_SCALE, 1.0f);
         float transScale = Settings.Global.getFloat(getContentResolver(), Settings.Global.TRANSITION_ANIMATION_SCALE, 1.0f);
@@ -1365,6 +1366,8 @@ public final class MainActivity extends MenuActivity {
         rows.add(Item.toggle(keypad_ic_dev, getText(R.string.developer_options), null, true, () -> {
             try {
                 Settings.Global.putInt(getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0);
+                Settings.Global.putInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0);
+                setAdbRootEnabled(false);
                 showDevToast(getString(R.string.dev_disabled));
                 page = PAGE_MAIN;
                 render();
@@ -1375,6 +1378,22 @@ public final class MainActivity extends MenuActivity {
         }));
         rows.add(Item.toggle(keypad_ic_dev, getText(R.string.adb_debugging), null, adb,
                 () -> setGlobalInt(Settings.Global.ADB_ENABLED, adb ? 0 : 1)));
+        rows.add(Item.toggle(keypad_ic_dev, getText(R.string.adb_root), getText(R.string.adb_root_summary), adbRoot, () -> {
+            if (adbRoot) {
+                setAdbRootEnabled(false);
+                render();
+            } else {
+                confirm(getText(R.string.adb_root), getText(R.string.adb_root_confirm),
+                        getText(R.string.enabled), () -> {
+                            setAdbRootEnabled(true);
+                            render();
+                        }, getText(cc.jaxy.oos.common.R.string.keypad_cancel), true);
+            }
+        }));
+        rows.add(new Item(keypad_ic_dev, getText(R.string.adb_revoke), null, () ->
+                confirm(getText(R.string.adb_revoke), getText(R.string.adb_revoke_confirm),
+                        getText(android.R.string.ok), this::revokeAdbKeys,
+                        getText(cc.jaxy.oos.common.R.string.keypad_cancel), true)));
         rows.add(Item.toggle(keypad_ic_display, getText(R.string.stay_awake), null, stayAwake,
                 () -> setGlobalInt(Settings.Global.STAY_ON_WHILE_PLUGGED_IN, stayAwake ? 0 : 3)));
         rows.add(new Item(keypad_ic_display, getText(R.string.window_anim_scale), formatScale(winScale),
@@ -1552,6 +1571,56 @@ public final class MainActivity extends MenuActivity {
         } catch (Exception ignored) {
             return fallback;
         }
+    }
+
+    private static boolean setProp(String key, String val) {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            sp.getMethod("set", String.class, String.class).invoke(null, key, val);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isAdbRootEnabled() {
+        try {
+            int mask = Integer.parseInt(readProp("persist.sys.root_access", "0").trim());
+            return (mask & 2) != 0;
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    private void setAdbRootEnabled(boolean enabled) {
+        int cur = 0;
+        try {
+            cur = Integer.parseInt(readProp("persist.sys.root_access", "0").trim());
+        } catch (NumberFormatException ignored) { }
+        int next = enabled ? (cur | 2) : (cur & ~2);
+        if (!setProp("persist.sys.root_access", Integer.toString(next))) {
+            notice(R.string.privileged_required);
+            return;
+        }
+        if (!enabled) {
+            setProp("lineage.service.adb.root", "0");
+        }
+    }
+
+    private void revokeAdbKeys() {
+        try {
+            Class<?> sm = Class.forName("android.os.ServiceManager");
+            android.os.IBinder b = (android.os.IBinder) sm.getMethod("getService", String.class)
+                    .invoke(null, Context.USB_SERVICE);
+            Class<?> stub = Class.forName("android.hardware.usb.IUsbManager$Stub");
+            Object usb = stub.getMethod("asInterface", android.os.IBinder.class).invoke(null, b);
+            if (usb != null) {
+                usb.getClass().getMethod("clearUsbDebuggingKeys").invoke(usb);
+                notice(R.string.adb_revoked);
+                return;
+            }
+        } catch (Exception ignored) { }
+        notice(R.string.privileged_required);
     }
 
     private void noticeFmt(int resId, Object... args) {

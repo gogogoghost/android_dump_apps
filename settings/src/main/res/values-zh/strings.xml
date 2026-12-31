@@ -220,6 +220,12 @@
     <string name="dev_already">您已处于开发者模式，无需再操作</string>
     <string name="dev_disabled">开发者选项已关闭</string>
     <string name="adb_debugging">ADB 调试</string>
+    <string name="adb_root">ADB Root 调试</string>
+    <string name="adb_root_summary">允许通过 ADB 获取 Root 权限</string>
+    <string name="adb_root_confirm">确定允许通过 ADB 获取 Root 权限吗？建议仅在调试需要时开启。</string>
+    <string name="adb_revoke">撤销 USB 调试授权</string>
+    <string name="adb_revoke_confirm">确定撤销所有已授权计算机的 USB 调试权限吗？</string>
+    <string name="adb_revoked">已撤销 USB 调试授权</string>
     <string name="stay_awake">充电时保持亮屏</string>
     <string name="window_anim_scale">窗口动画缩放</string>
     <string name="transition_anim_scale">过渡动画缩放</string>

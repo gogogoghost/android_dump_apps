@@ -39,6 +39,11 @@
     <string name="lock_charging">Charging · %1$d%%</string>
     <string name="event_count">%1$d</string>
     <string name="event_overflow">99+</string>
+    <string name="usb_debugging_title">Allow USB debugging?</string>
+    <string name="usb_debugging_fingerprint">RSA key fingerprint</string>
+    <string name="usb_debugging_always">Always allow from this PC</string>
+    <string name="usb_debugging_allow">Allow</string>
+    <string name="usb_debugging_deny">Deny</string>
     <plurals name="notification_status">
         <item quantity="one">%d notification</item>
         <item quantity="other">%d notifications</item>

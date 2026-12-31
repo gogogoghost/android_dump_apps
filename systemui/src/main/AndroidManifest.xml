@@ -23,11 +23,17 @@
     <uses-permission android:name="android.permission.MODIFY_PHONE_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+    <uses-permission android:name="android.permission.MANAGE_USB" />
     <application android:allowBackup="false" android:directBootAware="true" android:persistent="true"
         android:label="@string/app_name" android:theme="@style/KeypadTheme">
         <service android:name="com.android.systemui.SystemUIService" android:exported="true"
             android:permission="android.permission.STATUS_BAR_SERVICE" />
         <service android:name="com.android.systemui.keyguard.KeyguardService" android:exported="true"
             android:permission="android.permission.CONTROL_KEYGUARD" />
+        <activity android:name="com.android.systemui.usb.UsbDebuggingActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:finishOnCloseSystemDialogs="true"
+            android:permission="android.permission.MANAGE_USB" />
     </application>
 </manifest>
