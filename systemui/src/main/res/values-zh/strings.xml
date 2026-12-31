@@ -30,6 +30,9 @@
     <string name="power_off">关机</string>
     <string name="restart">重启</string>
     <string name="restart_recovery">重启到 Recovery</string>
+    <string name="shutting_down">正在关机…</string>
+    <string name="restarting">正在重启…</string>
+    <string name="restarting_recovery">正在重启到 Recovery…</string>
     <string name="wifi_signal">Wi-Fi 信号 %1$d / 4</string>
     <string name="cell_signal">移动信号 %1$d / 4</string>
     <string name="cell_no_service">无服务</string>

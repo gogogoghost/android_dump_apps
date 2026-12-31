@@ -533,8 +533,15 @@ public final class MainActivity extends MenuActivity {
     private void rebootDevice(String reason) {
         try {
             PowerManager pm = getSystemService(PowerManager.class);
-            if (pm != null) pm.reboot(reason);
-        } catch (SecurityException e) {
+            if (pm == null) return;
+            if ("recovery".equals(reason)) {
+                try {
+                    PowerManager.class.getMethod("rebootCustom", String.class).invoke(pm, reason);
+                    return;
+                } catch (NoSuchMethodException ignored) { }
+            }
+            pm.reboot(reason);
+        } catch (ReflectiveOperationException | SecurityException e) {
             notice(R.string.privileged_required);
         }
     }

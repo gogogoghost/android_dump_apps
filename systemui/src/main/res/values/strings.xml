@@ -30,6 +30,9 @@
     <string name="power_off">Power off</string>
     <string name="restart">Restart</string>
     <string name="restart_recovery">Restart to recovery</string>
+    <string name="shutting_down">Shutting down…</string>
+    <string name="restarting">Restarting…</string>
+    <string name="restarting_recovery">Restarting to recovery…</string>
     <string name="wifi_signal">Wi-Fi signal %1$d of 4</string>
     <string name="cell_signal">Mobile signal %1$d of 4</string>
     <string name="cell_no_service">No service</string>

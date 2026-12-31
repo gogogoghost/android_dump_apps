@@ -46,6 +46,7 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import com.android.internal.statusbar.IStatusBarService;
@@ -64,6 +65,7 @@ import cc.jaxy.oos.common.KeyNavigation;
 import cc.jaxy.oos.common.KeypadDialogs;
 import cc.jaxy.oos.common.databinding.KeypadRowBinding;
 import cc.jaxy.oos.systemui.databinding.EventsScreenBinding;
+import cc.jaxy.oos.systemui.databinding.ShutdownProgressBinding;
 import cc.jaxy.oos.systemui.databinding.StatusWindowBinding;
 
 public final class Shell {
@@ -74,6 +76,7 @@ public final class Shell {
     private static final String CANCEL_APP_NOTIFICATIONS = "cc.jaxy.oos.action.CANCEL_APP_NOTIFICATIONS";
     private static final int TYPE_STATUS_BAR = 2000;
     private static final int TYPE_STATUS_BAR_PANEL = 2014;
+    private static final int TYPE_VOLUME_OVERLAY = 2020;
     private static final File SYSFS_TORCH = new File("/sys/class/leds/flashlight/brightness");
     private static final int PRIVATE_FLAG_KEYGUARD = 0x400;
     private static final int DISABLE_EXPAND = 0x00010000;
@@ -112,6 +115,7 @@ public final class Shell {
     private float startY;
     private boolean swipeOpened;
     private Dialog powerMenu;
+    private Dialog shutdownDialog;
     private Dialog quickSheet;
     private boolean torchOn;
     private String torchCameraId;
@@ -1022,7 +1026,7 @@ public final class Shell {
     }
 
     void showPowerMenu() {
-        if (powerMenu != null) return;
+        if (powerMenu != null || shutdownDialog != null) return;
         CharSequence[] items = {context.getText(R.string.power_off), context.getText(R.string.restart),
                 context.getText(R.string.restart_recovery)};
         Runnable[] actions = {
@@ -1037,6 +1041,37 @@ public final class Shell {
                     try { service.onGlobalActionsHidden(); } catch (RemoteException ignored) { }
                 });
         try { service.onGlobalActionsShown(); } catch (RemoteException ignored) { }
+    }
+
+    void showShutdownProgress(boolean reboot, String reason) {
+        if (shutdownDialog != null) return;
+
+        int message = R.string.shutting_down;
+        if (reboot) {
+            message = "recovery".equals(reason) ? R.string.restarting_recovery : R.string.restarting;
+        }
+
+        ShutdownProgressBinding progress = ShutdownProgressBinding.inflate(inflater);
+        progress.message.setText(message);
+
+        Dialog dialog = new Dialog(inflater.getContext());
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(progress.getRoot());
+        dialog.setCancelable(false);
+        Window display = dialog.getWindow();
+        display.setType(TYPE_VOLUME_OVERLAY);
+        display.setGravity(Gravity.CENTER);
+        display.setBackgroundDrawableResource(android.R.color.transparent);
+        display.setDimAmount(0.72f);
+        display.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        display.getAttributes().setTitle("ShutdownProgress");
+        int width = context.getResources().getDisplayMetrics().widthPixels;
+        display.setLayout(width * 4 / 5, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dialog.show();
+        shutdownDialog = dialog;
     }
 
     private void runPowerAction(int index) {

@@ -51,5 +51,7 @@ final class StatusCallbacks extends IStatusBar.Stub {
     @Override public void addQsTile(ComponentName tile) { }
     @Override public void remQsTile(ComponentName tile) { }
     @Override public void clickQsTile(ComponentName tile) { }
-    @Override public void showShutdownUi(boolean reboot, String reason, boolean custom) { }
+    @Override public void showShutdownUi(boolean reboot, String reason, boolean custom) {
+        shell.post(() -> shell.showShutdownProgress(reboot, reason));
+    }
 }

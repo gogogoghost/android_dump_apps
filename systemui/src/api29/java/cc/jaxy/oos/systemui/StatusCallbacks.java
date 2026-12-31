@@ -56,7 +56,9 @@ final class StatusCallbacks extends IStatusBar.Stub {
     @Override public void clickQsTile(ComponentName tile) { }
     @Override public void showPinningEnterExitToast(boolean entering) { }
     @Override public void showPinningEscapeToast() { }
-    @Override public void showShutdownUi(boolean reboot, String reason, boolean custom) { }
+    @Override public void showShutdownUi(boolean reboot, String reason, boolean custom) {
+        shell.post(() -> shell.showShutdownProgress(reboot, reason));
+    }
     @Override public void showBiometricDialog(Bundle bundle, IBiometricServiceReceiverInternal receiver, int type, boolean requireConfirmation, int userId) { }
     @Override public void onBiometricAuthenticated(boolean authenticated, String failureReason) { }
     @Override public void onBiometricHelp(String message) { }
