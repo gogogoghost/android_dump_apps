@@ -24,4 +24,9 @@
     <string name="delete_confirm">确定删除这条短信吗？</string>
     <string name="deleted">已删除</string>
     <string name="refresh">刷新</string>
+    <string name="load_more">加载更多…</string>
+    <string name="mark_read">标为已读</string>
+    <string name="mark_unread">标为未读</string>
+    <string name="mark_all_read">全部标为已读</string>
+    <string name="save_contact">保存为联系人</string>
 </resources>

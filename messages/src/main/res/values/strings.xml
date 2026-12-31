@@ -24,4 +24,9 @@
     <string name="delete_confirm">Delete this message?</string>
     <string name="deleted">Deleted</string>
     <string name="refresh">Refresh</string>
+    <string name="load_more">Load more…</string>
+    <string name="mark_read">Mark as read</string>
+    <string name="mark_unread">Mark as unread</string>
+    <string name="mark_all_read">Mark all as read</string>
+    <string name="save_contact">Save to contacts</string>
 </resources>

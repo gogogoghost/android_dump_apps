@@ -243,6 +243,10 @@
     <string name="reboot_confirm">确定立即重启手机吗？</string>
     <string name="reboot_recovery_confirm">确定重启进入 Recovery 模式吗？</string>
 
+    <string name="app_notifications">通知权限</string>
+    <string name="notifs_allow">允许通知</string>
+    <string name="notifs_allowed">已允许</string>
+    <string name="notifs_blocked">已禁止</string>
     <string name="enabled">开启</string>
     <string name="disabled">关闭</string>
     <string name="percent">%1$d%%</string>

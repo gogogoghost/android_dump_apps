@@ -83,31 +83,36 @@ public final class ComposeActivity extends FormActivity {
     }
 
     private void send(String recipient, String text) {
-        try {
-            SmsManager manager = SmsManager.getDefault();
-            ArrayList<String> parts = manager.divideMessage(text);
-            ArrayList<PendingIntent> callbacks = new ArrayList<>();
-            long token = android.os.SystemClock.elapsedRealtime();
-            for (int i = 0; i < parts.size(); i++) {
-                Intent sent = new Intent(this, SmsEvents.class).setAction(SmsEvents.SENT)
-                        .setData(android.net.Uri.parse("keypad-sms:" + token + "/" + i));
-                callbacks.add(PendingIntent.getBroadcast(this, 0, sent, PendingIntent.FLAG_IMMUTABLE));
+        queued = true;
+        final boolean isDefaultSms = getPackageName().equals(Telephony.Sms.getDefaultSmsPackage(this));
+        runBackground(() -> {
+            try {
+                SmsManager manager = SmsManager.getDefault();
+                ArrayList<String> parts = manager.divideMessage(text);
+                ArrayList<PendingIntent> callbacks = new ArrayList<>();
+                long token = android.os.SystemClock.elapsedRealtime();
+                for (int i = 0; i < parts.size(); i++) {
+                    Intent sent = new Intent(this, SmsEvents.class).setAction(SmsEvents.SENT)
+                            .setData(android.net.Uri.parse("keypad-sms:" + token + "/" + i));
+                    callbacks.add(PendingIntent.getBroadcast(this, 0, sent, PendingIntent.FLAG_IMMUTABLE));
+                }
+                manager.sendMultipartTextMessage(recipient, null, parts, callbacks, null);
+                if (isDefaultSms) {
+                    ContentValues values = new ContentValues();
+                    values.put(Telephony.Sms.ADDRESS, recipient);
+                    values.put(Telephony.Sms.BODY, text);
+                    values.put(Telephony.Sms.DATE, System.currentTimeMillis());
+                    values.put(Telephony.Sms.READ, 1);
+                    try {
+                        getContentResolver().insert(Telephony.Sms.Sent.CONTENT_URI, values);
+                    } catch (RuntimeException ignored) { }
+                    sendBroadcast(new Intent(SmsEvents.UPDATED).setPackage(getPackageName()));
+                }
+            } catch (RuntimeException exception) {
+                runOnUiThread(() -> notice(R.string.send_failed));
             }
-            manager.sendMultipartTextMessage(recipient, null, parts, callbacks, null);
-            if (getPackageName().equals(Telephony.Sms.getDefaultSmsPackage(this))) {
-                ContentValues values = new ContentValues();
-                values.put(Telephony.Sms.ADDRESS, recipient);
-                values.put(Telephony.Sms.BODY, text);
-                values.put(Telephony.Sms.DATE, System.currentTimeMillis());
-                values.put(Telephony.Sms.READ, 1);
-                try {
-                    getContentResolver().insert(Telephony.Sms.Sent.CONTENT_URI, values);
-                } catch (Exception ignored) { }
-            }
-            queued = true;
-            finish();
-        } catch (RuntimeException exception) {
-            notice(R.string.send_failed);
-        }
+        });
+        setResult(RESULT_OK);
+        finish();
     }
 }

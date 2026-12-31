@@ -35,7 +35,7 @@ final class PushConfig {
     private static final String KEY_UP_REGS = "up_regs";
 
     static final String DEFAULT_UP_SERVER = "https://ntfy.sh";
-    static final int DEFAULT_HEARTBEAT_SEC = 300; // 5 min
+    static final int DEFAULT_HEARTBEAT_SEC = 900; // 15 min
 
     static final class FcmReg {
         final String pkg;

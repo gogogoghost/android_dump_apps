@@ -152,6 +152,16 @@ public abstract class KeyActivity extends Activity {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
+    protected final void runBackground(Runnable task) {
+        WORKER.execute(() -> {
+            try {
+                task.run();
+            } catch (Exception exception) {
+                android.util.Log.w("KeypadApps", "Background task failed in " + getComponentName());
+            }
+        });
+    }
+
     protected final <T> void work(Callable<T> task, Consumer<T> success, Runnable failure) {
         WORKER.execute(() -> {
             try {

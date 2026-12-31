@@ -29,4 +29,11 @@
     <string name="call_incoming">Incoming</string>
     <string name="call_outgoing">Outgoing</string>
     <string name="call_missed">Missed</string>
+    <string name="load_more">Load more…</string>
+    <string name="edit_number">Edit before call</string>
+    <string name="delete_entry">Delete entry</string>
+    <string name="delete_entry_confirm">Delete this call log entry?</string>
+    <string name="clear_call_log">Clear call log</string>
+    <string name="clear_call_log_confirm">Delete all call log entries?</string>
+    <string name="refresh">Refresh</string>
 </resources>

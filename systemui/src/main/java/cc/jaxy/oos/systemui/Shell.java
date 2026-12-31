@@ -71,6 +71,7 @@ public final class Shell {
     private static final String EVENTS = "cc.jaxy.oos.action.EVENTS";
     private static final String LOCK = "cc.jaxy.oos.action.LOCK";
     private static final String IME_STATE = "cc.jaxy.oos.action.IME_STATE";
+    private static final String CANCEL_APP_NOTIFICATIONS = "cc.jaxy.oos.action.CANCEL_APP_NOTIFICATIONS";
     private static final int TYPE_STATUS_BAR = 2000;
     private static final int TYPE_STATUS_BAR_PANEL = 2014;
     private static final File SYSFS_TORCH = new File("/sys/class/leds/flashlight/brightness");
@@ -302,6 +303,17 @@ public final class Shell {
                 }
             }
         }, new IntentFilter(IME_STATE), null, handler);
+        context.registerReceiver(new BroadcastReceiver() {
+            @Override public void onReceive(Context ignored, Intent intent) {
+                String targetPkg = intent.getStringExtra("package");
+                if (TextUtils.isEmpty(targetPkg) || !listenerConnected) return;
+                for (StatusBarNotification sbn : new ArrayList<>(rows.notifications)) {
+                    if (targetPkg.equals(sbn.getPackageName()) && sbn.isClearable()) {
+                        try { listener.cancelNotification(sbn.getKey()); } catch (RuntimeException ignoredEx) { }
+                    }
+                }
+            }
+        }, new IntentFilter(CANCEL_APP_NOTIFICATIONS), "android.permission.UPDATE_APP_OPS_STATS", handler);
     }
 
     private void updateBatteryFromIntent(Intent intent) {
@@ -568,8 +580,8 @@ public final class Shell {
         events.list.setOnItemClickListener((parent, view, position, id) -> openEvent(rows.getItem(position)));
         events.actions.getRoot().setVisibility(View.VISIBLE);
         events.actions.left.setText(cc.jaxy.oos.common.R.string.keypad_options);
-        events.actions.left.setOnClickListener(view -> showQuickControls());
-        events.actions.center.setText(cc.jaxy.oos.common.R.string.keypad_select);
+        events.actions.left.setOnClickListener(view -> showNotificationOptions());
+        events.actions.center.setText(cc.jaxy.oos.common.R.string.keypad_open);
         events.actions.center.setOnClickListener(view -> {
             int position = Math.max(0, events.list.getSelectedItemPosition());
             if (position < rows.getCount()) openEvent(rows.getItem(position));
@@ -818,22 +830,111 @@ public final class Shell {
         rows.notifyDataSetChanged();
         if (events != null) {
             boolean nonempty = rows.getCount() > 0;
-            events.actions.left.setVisibility(View.VISIBLE);
+            events.actions.left.setVisibility(nonempty ? View.VISIBLE : View.INVISIBLE);
             events.actions.center.setVisibility(nonempty ? View.VISIBLE : View.INVISIBLE);
         }
         updateStatus();
     }
 
     private void openEvent(StatusBarNotification event) {
+        if (event == null) return;
         PendingIntent intent = event.getNotification().contentIntent;
-        if (intent == null) return;
-        try {
-            intent.send();
-            PlatformCompat.onNotificationClick(service, event.getKey());
-            closeEvents();
-        } catch (PendingIntent.CanceledException | RemoteException exception) {
-            Log.w(TAG, "Event action no longer available");
+        if (intent != null) {
+            try {
+                intent.send();
+                PlatformCompat.onNotificationClick(service, event.getKey());
+                closeEvents();
+                return;
+            } catch (PendingIntent.CanceledException | RemoteException exception) {
+                Log.w(TAG, "Event action no longer available");
+            }
         }
+        Intent launch = context.getPackageManager().getLaunchIntentForPackage(event.getPackageName());
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                context.startActivity(launch);
+                closeEvents();
+                return;
+            } catch (Exception ignored) { }
+        }
+        showNotificationOptions();
+    }
+
+    private void openAppNotificationSettings(StatusBarNotification event) {
+        if (event == null) return;
+        closeEvents();
+        Intent intent = new Intent("android.settings.APP_NOTIFICATION_SETTINGS")
+                .putExtra("android.provider.extra.APP_PACKAGE", event.getPackageName())
+                .putExtra("app_package", event.getPackageName())
+                .putExtra("app_uid", event.getUid())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            context.startActivity(intent);
+        } catch (Exception e) {
+            Intent fallback = new Intent("android.settings.APPLICATION_DETAILS_SETTINGS",
+                    android.net.Uri.fromParts("package", event.getPackageName(), null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { context.startActivity(fallback); } catch (Exception ignored) { }
+        }
+    }
+
+    private void showNotificationOptions() {
+        if (quickSheet != null || events == null || rows.getCount() == 0) return;
+        int position = Math.max(0, events.list.getSelectedItemPosition());
+        if (position >= rows.getCount()) position = 0;
+        final StatusBarNotification target = rows.getItem(position);
+        Notification n = target.getNotification();
+        List<CharSequence> items = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+
+        boolean canOpen = n.contentIntent != null
+                || context.getPackageManager().getLaunchIntentForPackage(target.getPackageName()) != null;
+        if (canOpen) {
+            items.add(context.getText(cc.jaxy.oos.common.R.string.keypad_open));
+            actions.add(() -> openEvent(target));
+        }
+        if (n.actions != null) {
+            for (Notification.Action act : n.actions) {
+                if (act == null || act.actionIntent == null || TextUtils.isEmpty(act.title)) continue;
+                if (act.getRemoteInputs() != null && act.getRemoteInputs().length > 0) continue;
+                final PendingIntent pi = act.actionIntent;
+                items.add(act.title);
+                actions.add(() -> {
+                    try {
+                        pi.send();
+                        closeEvents();
+                    } catch (PendingIntent.CanceledException ignored) { }
+                });
+            }
+        }
+        if (target.isClearable()) {
+            items.add(context.getText(R.string.alert_dismiss));
+            actions.add(() -> {
+                if (listenerConnected) {
+                    try { listener.cancelNotification(target.getKey()); } catch (RuntimeException ignored) { }
+                }
+            });
+        }
+        items.add(context.getText(R.string.alert_app_notifications));
+        actions.add(() -> openAppNotificationSettings(target));
+
+        boolean anyClearable = false;
+        for (StatusBarNotification sbn : rows.notifications) {
+            if (sbn.isClearable()) { anyClearable = true; break; }
+        }
+        if (anyClearable) {
+            items.add(context.getText(R.string.qs_clear_all));
+            actions.add(() -> {
+                if (listenerConnected) {
+                    try { listener.cancelAllNotifications(); } catch (RuntimeException ignored) { }
+                }
+            });
+        }
+        CharSequence title = n.extras.getCharSequence(Notification.EXTRA_TITLE, context.getText(R.string.events));
+        quickSheet = KeypadDialogs.showOptions(inflater.getContext(), inflater,
+                title, items.toArray(new CharSequence[0]), 0,
+                actions.toArray(new Runnable[0]), TYPE_STATUS_BAR_PANEL, dialog -> quickSheet = null);
     }
 
     private boolean torchAvailable() {

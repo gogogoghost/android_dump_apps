@@ -243,6 +243,10 @@
     <string name="reboot_confirm">Reboot device now?</string>
     <string name="reboot_recovery_confirm">Reboot into Recovery mode?</string>
 
+    <string name="app_notifications">Notifications</string>
+    <string name="notifs_allow">Allow notifications</string>
+    <string name="notifs_allowed">Allowed</string>
+    <string name="notifs_blocked">Blocked</string>
     <string name="enabled">On</string>
     <string name="disabled">Off</string>
     <string name="percent">%1$d%%</string>

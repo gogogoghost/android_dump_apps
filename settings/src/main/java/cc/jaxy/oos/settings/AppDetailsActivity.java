@@ -1,6 +1,7 @@
 package cc.jaxy.oos.settings;
 
 import static cc.jaxy.oos.common.R.drawable.keypad_ic_apps;
+import static cc.jaxy.oos.common.R.drawable.keypad_ic_bell;
 import static cc.jaxy.oos.common.R.drawable.keypad_ic_clock;
 import static cc.jaxy.oos.common.R.drawable.keypad_ic_info;
 import static cc.jaxy.oos.common.R.drawable.keypad_ic_lock;
@@ -8,6 +9,7 @@ import static cc.jaxy.oos.common.R.drawable.keypad_ic_storage;
 
 import android.Manifest;
 import android.app.ActivityManager;
+import android.app.AppOpsManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -16,6 +18,7 @@ import android.content.pm.PermissionInfo;
 import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.IBinder;
 import android.os.UserHandle;
 import android.view.KeyEvent;
 import android.view.View;
@@ -37,12 +40,17 @@ import cc.jaxy.oos.settings.databinding.AppDetailsBinding;
 public final class AppDetailsActivity extends KeyActivity {
     public static final String ACTION_APP_DETAILS = "cc.jaxy.oos.action.APP_DETAILS";
     public static final String EXTRA_SHOW_PERMISSIONS = "show_permissions";
+    public static final String EXTRA_SHOW_NOTIFICATIONS = "show_notifications";
+    private static final String ACTION_CANCEL_APP_NOTIFICATIONS = "cc.jaxy.oos.action.CANCEL_APP_NOTIFICATIONS";
+    private static final int OP_POST_NOTIFICATION = 11;
 
     private AppDetailsBinding binding;
     private final DetailAdapter adapter = new DetailAdapter();
     private String pkg;
     private PackageInfo pkgInfo;
     private boolean showPermissions;
+    private boolean showNotifications;
+    private boolean openedDirectlyIntoNotifications;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -55,6 +63,12 @@ public final class AppDetailsActivity extends KeyActivity {
         if (intent != null) {
             Uri data = intent.getData();
             if (data != null) pkg = data.getSchemeSpecificPart();
+            if ((pkg == null || pkg.isEmpty()) && intent.hasExtra("android.provider.extra.APP_PACKAGE")) {
+                pkg = intent.getStringExtra("android.provider.extra.APP_PACKAGE");
+            }
+            if ((pkg == null || pkg.isEmpty()) && intent.hasExtra("app_package")) {
+                pkg = intent.getStringExtra("app_package");
+            }
             if ((pkg == null || pkg.isEmpty()) && intent.hasExtra(Intent.EXTRA_PACKAGE_NAME)) {
                 pkg = intent.getStringExtra(Intent.EXTRA_PACKAGE_NAME);
             }
@@ -62,14 +76,23 @@ public final class AppDetailsActivity extends KeyActivity {
                     || intent.getBooleanExtra(EXTRA_SHOW_PERMISSIONS, false)) {
                 showPermissions = true;
             }
+            if ("android.settings.APP_NOTIFICATION_SETTINGS".equals(intent.getAction())
+                    || intent.getBooleanExtra(EXTRA_SHOW_NOTIFICATIONS, false)) {
+                showNotifications = true;
+                openedDirectlyIntoNotifications = true;
+            }
         }
-        if (state != null) showPermissions = state.getBoolean("perms", showPermissions);
+        if (state != null) {
+            showPermissions = state.getBoolean("perms", showPermissions);
+            showNotifications = state.getBoolean("notifs", showNotifications);
+        }
         if (pkg == null || pkg.isEmpty()) finish();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putBoolean("perms", showPermissions);
+        state.putBoolean("notifs", showNotifications);
     }
 
     @Override protected void onResume() {
@@ -95,7 +118,11 @@ public final class AppDetailsActivity extends KeyActivity {
         binding.appBadge.setText(removable ? R.string.app_user : R.string.app_system);
         binding.appBadge.setTextColor(removable ? 0xFF4ADE80 : 0xFFC7CBD2);
 
-        if (showPermissions) {
+        if (showNotifications) {
+            binding.heading.setText(R.string.app_notifications);
+            binding.hero.setVisibility(View.VISIBLE);
+            adapter.rows = buildNotificationRows(ai);
+        } else if (showPermissions) {
             binding.heading.setText(R.string.app_permissions);
             binding.hero.setVisibility(View.GONE);
             adapter.rows = buildPermissionRows(pm);
@@ -133,6 +160,12 @@ public final class AppDetailsActivity extends KeyActivity {
                 open(preferred.resolveActivity(pm) != null ? preferred : del);
             }));
         }
+        boolean notifsOn = areNotificationsEnabled(ai.uid);
+        rows.add(new Row(keypad_ic_bell, getText(R.string.app_notifications),
+                getString(notifsOn ? R.string.notifs_allowed : R.string.notifs_blocked), null, () -> {
+                    showNotifications = true;
+                    loadAndRender();
+                }));
         int totalPerms = pkgInfo.requestedPermissions == null ? 0 : pkgInfo.requestedPermissions.length;
         int grantedPerms = 0;
         if (pkgInfo.requestedPermissions != null) {
@@ -164,6 +197,79 @@ public final class AppDetailsActivity extends KeyActivity {
         rows.add(new Row(keypad_ic_clock, getText(R.string.app_updated),
                 df.format(new Date(pkgInfo.lastUpdateTime)), null, null));
         return rows;
+    }
+
+    private List<Row> buildNotificationRows(ApplicationInfo ai) {
+        List<Row> rows = new ArrayList<>();
+        boolean enabled = areNotificationsEnabled(ai.uid);
+        rows.add(new Row(keypad_ic_bell, getText(R.string.notifs_allow),
+                getString(enabled ? R.string.notifs_allowed : R.string.notifs_blocked),
+                enabled, () -> {
+                    if (setNotificationsEnabled(ai.uid, !enabled)) {
+                        loadAndRender();
+                    } else {
+                        Toast.makeText(this, R.string.privileged_required, Toast.LENGTH_SHORT).show();
+                    }
+                }));
+        if (openedDirectlyIntoNotifications) {
+            rows.add(new Row(keypad_ic_apps, getText(R.string.app_details_title), pkg, null, () -> {
+                showNotifications = false;
+                openedDirectlyIntoNotifications = false;
+                loadAndRender();
+            }));
+        }
+        return rows;
+    }
+
+    private boolean areNotificationsEnabled(int uid) {
+        try {
+            Class<?> sm = Class.forName("android.os.ServiceManager");
+            IBinder b = (IBinder) sm.getMethod("getService", String.class).invoke(null, "notification");
+            if (b != null) {
+                Class<?> stub = Class.forName("android.app.INotificationManager$Stub");
+                Object nm = stub.getMethod("asInterface", IBinder.class).invoke(null, b);
+                Object res = nm.getClass().getMethod("areNotificationsEnabledForPackage",
+                        String.class, int.class).invoke(nm, pkg, uid);
+                if (res instanceof Boolean && !((Boolean) res)) return false;
+            }
+        } catch (Throwable ignored) { }
+        try {
+            AppOpsManager ops = getSystemService(AppOpsManager.class);
+            if (ops != null) {
+                Method check = ops.getClass().getMethod("checkOpNoThrow", int.class, int.class, String.class);
+                Object mode = check.invoke(ops, OP_POST_NOTIFICATION, uid, pkg);
+                if (mode instanceof Integer) return ((Integer) mode) == AppOpsManager.MODE_ALLOWED;
+            }
+        } catch (Throwable ignored) { }
+        return true;
+    }
+
+    private boolean setNotificationsEnabled(int uid, boolean enabled) {
+        boolean changed = false;
+        try {
+            Class<?> sm = Class.forName("android.os.ServiceManager");
+            IBinder b = (IBinder) sm.getMethod("getService", String.class).invoke(null, "notification");
+            if (b != null) {
+                Class<?> stub = Class.forName("android.app.INotificationManager$Stub");
+                Object nm = stub.getMethod("asInterface", IBinder.class).invoke(null, b);
+                nm.getClass().getMethod("setNotificationsEnabledForPackage",
+                        String.class, int.class, boolean.class).invoke(nm, pkg, uid, enabled);
+                changed = true;
+            }
+        } catch (Throwable ignored) { }
+        try {
+            AppOpsManager ops = getSystemService(AppOpsManager.class);
+            if (ops != null) {
+                Method setMode = ops.getClass().getMethod("setMode", int.class, int.class, String.class, int.class);
+                setMode.invoke(ops, OP_POST_NOTIFICATION, uid, pkg,
+                        enabled ? AppOpsManager.MODE_ALLOWED : AppOpsManager.MODE_IGNORED);
+                changed = true;
+            }
+        } catch (Throwable ignored) { }
+        if (changed && !enabled) {
+            sendBroadcast(new Intent(ACTION_CANCEL_APP_NOTIFICATIONS).putExtra("package", pkg));
+        }
+        return changed;
     }
 
     private List<Row> buildPermissionRows(PackageManager pm) {
@@ -289,7 +395,14 @@ public final class AppDetailsActivity extends KeyActivity {
     }
 
     @Override public void onBackPressed() {
-        if (showPermissions) {
+        if (showNotifications) {
+            if (openedDirectlyIntoNotifications) {
+                super.onBackPressed();
+            } else {
+                showNotifications = false;
+                loadAndRender();
+            }
+        } else if (showPermissions) {
             showPermissions = false;
             loadAndRender();
         } else {

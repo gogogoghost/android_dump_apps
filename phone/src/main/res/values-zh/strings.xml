@@ -29,4 +29,11 @@
     <string name="call_incoming">来电</string>
     <string name="call_outgoing">去电</string>
     <string name="call_missed">未接</string>
+    <string name="load_more">加载更多…</string>
+    <string name="edit_number">编辑号码</string>
+    <string name="delete_entry">删除记录</string>
+    <string name="delete_entry_confirm">确定删除这条通话记录吗？</string>
+    <string name="clear_call_log">清空通话记录</string>
+    <string name="clear_call_log_confirm">确定清空所有通话记录吗？</string>
+    <string name="refresh">刷新</string>
 </resources>

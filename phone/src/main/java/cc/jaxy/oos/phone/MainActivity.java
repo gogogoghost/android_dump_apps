@@ -205,7 +205,17 @@ public final class MainActivity extends KeyActivity {
             }
             return true;
         }
-        if (key == KeyEvent.KEYCODE_CALL || key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER) {
+        if (key == KeyEvent.KEYCODE_CALL) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                if (binding.number.length() == 0) {
+                    open(new Intent(this, RecentCallsActivity.class));
+                } else {
+                    call();
+                }
+            }
+            return true;
+        }
+        if (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) call();
             return true;
         }

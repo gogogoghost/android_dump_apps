@@ -6,7 +6,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.ColorStateList;
-import android.database.Cursor;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -14,7 +13,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.ContactsContract;
 import android.telecom.Call;
 import android.telecom.TelecomManager;
 import android.telecom.VideoProfile;
@@ -23,6 +21,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import java.util.Locale;
+import cc.jaxy.oos.common.ContactCache;
 import cc.jaxy.oos.common.KeyActivity;
 import cc.jaxy.oos.phone.databinding.CallScreenBinding;
 
@@ -89,15 +88,8 @@ public final class CallActivity extends KeyActivity {
         styleBadge(ringing, state == Call.STATE_ACTIVE);
         Uri handle = call.getDetails().getHandle();
         String number = handle == null ? "" : handle.getSchemeSpecificPart();
-        String name = lookupContact(number);
-        if (!TextUtils.isEmpty(name)) {
-            binding.caller.setText(name);
-            binding.number.setText(number);
-            binding.number.setVisibility(View.VISIBLE);
-        } else {
-            binding.caller.setText(TextUtils.isEmpty(number) ? getText(R.string.unknown_number) : number);
-            binding.number.setVisibility(View.GONE);
-        }
+        String name = lookupContactAsync(number);
+        applyCallerDisplay(name, number);
         updateTimer();
         if (ringing) {
             softKeys(R.string.silence, this::silenceRinger, R.string.answer, this::answer, R.string.decline, this::end);
@@ -164,17 +156,31 @@ public final class CallActivity extends KeyActivity {
         binding.meta.setVisibility(sub.length() > 0 ? View.VISIBLE : View.GONE);
     }
 
-    private String lookupContact(String number) {
+    private void applyCallerDisplay(String name, String number) {
+        if (!TextUtils.isEmpty(name)) {
+            binding.caller.setText(name);
+            binding.number.setText(number);
+            binding.number.setVisibility(View.VISIBLE);
+        } else {
+            binding.caller.setText(TextUtils.isEmpty(number) ? getText(R.string.unknown_number) : number);
+            binding.number.setVisibility(View.GONE);
+        }
+    }
+
+    private String lookupContactAsync(String number) {
         if (TextUtils.isEmpty(number)) return null;
         if (number.equals(lastLookedUpNumber)) return cachedContactName;
         lastLookedUpNumber = number;
-        cachedContactName = null;
-        if (!allowed(Manifest.permission.READ_CONTACTS)) return null;
-        try (Cursor c = getContentResolver().query(
-                Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number)),
-                new String[]{ContactsContract.PhoneLookup.DISPLAY_NAME}, null, null, null)) {
-            if (c != null && c.moveToFirst()) cachedContactName = c.getString(0);
-        } catch (Exception ignored) { }
+        cachedContactName = ContactCache.peek(number);
+        if (cachedContactName == null && allowed(Manifest.permission.READ_CONTACTS)) {
+            final String target = number;
+            work(() -> ContactCache.resolve(this, target), resolved -> {
+                if (target.equals(lastLookedUpNumber)) {
+                    cachedContactName = resolved;
+                    applyCallerDisplay(resolved, target);
+                }
+            }, () -> { });
+        }
         return cachedContactName;
     }
 

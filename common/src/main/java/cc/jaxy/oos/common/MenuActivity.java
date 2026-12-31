@@ -1,5 +1,6 @@
 package cc.jaxy.oos.common;
 
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.KeyEvent;
@@ -7,6 +8,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
+import android.widget.ListView;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import cc.jaxy.oos.common.databinding.KeypadListBinding;
@@ -19,29 +22,35 @@ public abstract class MenuActivity extends KeyActivity {
         final CharSequence label;
         final CharSequence summary;
         final Boolean checked;
+        final boolean emphasized;
         final Runnable action;
 
         public Item(int icon, CharSequence label, CharSequence summary, Runnable action) {
-            this(icon, null, label, summary, null, action);
+            this(icon, null, label, summary, null, false, action);
+        }
+
+        public Item(int icon, CharSequence label, CharSequence summary, boolean emphasized, Runnable action) {
+            this(icon, null, label, summary, null, emphasized, action);
         }
 
         public Item(Drawable iconDrawable, CharSequence label, CharSequence summary, Runnable action) {
-            this(0, iconDrawable, label, summary, null, action);
+            this(0, iconDrawable, label, summary, null, false, action);
         }
 
         private Item(int icon, Drawable iconDrawable, CharSequence label, CharSequence summary,
-                Boolean checked, Runnable action) {
+                Boolean checked, boolean emphasized, Runnable action) {
             this.icon = icon;
             this.iconDrawable = iconDrawable;
             this.label = label;
             this.summary = summary;
             this.checked = checked;
+            this.emphasized = emphasized;
             this.action = action;
         }
 
         public static Item toggle(int icon, CharSequence label, CharSequence summary,
                 boolean checked, Runnable action) {
-            return new Item(icon, null, label, summary, checked, action);
+            return new Item(icon, null, label, summary, checked, false, action);
         }
     }
 
@@ -50,6 +59,7 @@ public abstract class MenuActivity extends KeyActivity {
     private int leftLabel;
     private Runnable leftAction;
     private Runnable backAction;
+    private boolean emptyViewAttached;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -57,15 +67,22 @@ public abstract class MenuActivity extends KeyActivity {
         bindActions(binding.actions);
         setContentView(binding.getRoot());
         binding.heading.setText(getTitle());
-        binding.list.setEmptyView(binding.emptyState);
+        binding.emptyState.setVisibility(View.GONE);
         binding.list.setAdapter(adapter);
         binding.list.setOnItemClickListener((parent, view, position, id) -> activate(position));
         binding.list.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) { updateKeys(); }
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                updateKeys();
+                onSelectionChanged(position);
+            }
             @Override public void onNothingSelected(AdapterView<?> parent) { updateKeys(); }
         });
     }
 
+    protected void onSelectionChanged(int position) { }
+
+    protected final ListView listView() { return binding.list; }
+    protected final int itemCount() { return adapter.getCount(); }
     protected final void heading(CharSequence title) { binding.heading.setText(title); }
     protected final int selectedPosition() { return Math.max(0, binding.list.getSelectedItemPosition()); }
 
@@ -102,17 +119,98 @@ public abstract class MenuActivity extends KeyActivity {
     }
 
     private void activate(int position) {
-        if (position >= adapter.getCount()) return;
+        if (position < 0 || position >= adapter.getCount()) return;
         Runnable action = adapter.getItem(position).action;
         if (action != null) action.run();
     }
 
+    /**
+     * Replaces the full list while preserving the exact pixel scroll offset and keypad selection.
+     */
     protected final void show(List<Item> items, int emptyText) {
-        int position = selectedPosition();
+        ListView list = binding.list;
+        boolean hadItems = adapter.getCount() > 0;
+        int prevFirst = list.getFirstVisiblePosition();
+        View firstChild = list.getChildAt(0);
+        int prevFirstTop = firstChild == null ? 0 : firstChild.getTop();
+        int prevSelected = list.getSelectedItemPosition();
+        int prevSelectedTop = prevFirstTop;
+        if (prevSelected >= prevFirst) {
+            View selChild = list.getChildAt(prevSelected - prevFirst);
+            if (selChild != null) prevSelectedTop = selChild.getTop();
+        }
+
         binding.empty.setText(emptyText);
-        adapter.items = items;
+        if (!emptyViewAttached) {
+            emptyViewAttached = true;
+            binding.list.setEmptyView(binding.emptyState);
+        }
+        adapter.items = items instanceof ArrayList ? items : new ArrayList<>(items);
         adapter.notifyDataSetChanged();
-        selection(position);
+
+        int count = adapter.getCount();
+        if (count > 0) {
+            if (!hadItems) {
+                if (!list.isInTouchMode()) {
+                    list.requestFocus();
+                    list.setSelection(0);
+                }
+            } else if (!list.isInTouchMode() && prevSelected >= 0) {
+                int target = Math.min(prevSelected, count - 1);
+                list.requestFocus();
+                list.setSelectionFromTop(target, prevSelectedTop);
+            } else {
+                int targetFirst = Math.min(prevFirst, count - 1);
+                list.setSelectionFromTop(targetFirst, prevFirstTop);
+            }
+        }
+        updateKeys();
+    }
+
+    /** Updates a single item in place without resetting scroll position or re-querying. */
+    protected final void replaceItem(int index, Item updated) {
+        if (index < 0 || index >= adapter.items.size()) return;
+        adapter.items.set(index, updated);
+        adapter.notifyDataSetChanged();
+        updateKeys();
+    }
+
+    /** Removes a single item in place while preserving exact scroll offset. */
+    protected final void removeItem(int index) {
+        if (index < 0 || index >= adapter.items.size()) return;
+        ListView list = binding.list;
+        int prevFirst = list.getFirstVisiblePosition();
+        View firstChild = list.getChildAt(0);
+        int prevFirstTop = firstChild == null ? 0 : firstChild.getTop();
+        int prevSelected = list.getSelectedItemPosition();
+        int prevSelectedTop = prevFirstTop;
+        if (prevSelected >= prevFirst) {
+            View selChild = list.getChildAt(prevSelected - prevFirst);
+            if (selChild != null) prevSelectedTop = selChild.getTop();
+        }
+
+        adapter.items.remove(index);
+        adapter.notifyDataSetChanged();
+
+        int count = adapter.getCount();
+        if (count > 0) {
+            if (!list.isInTouchMode() && prevSelected >= 0) {
+                int target = Math.min(prevSelected, count - 1);
+                list.setSelectionFromTop(target, prevSelectedTop);
+            } else {
+                list.setSelectionFromTop(Math.min(prevFirst, count - 1), prevFirstTop);
+            }
+        }
+        updateKeys();
+    }
+
+    /** Appends paginated items without touching current scroll position or selection. */
+    protected final void appendItems(List<Item> more, boolean replaceLastItem) {
+        if (replaceLastItem && !adapter.items.isEmpty()) {
+            adapter.items.remove(adapter.items.size() - 1);
+        }
+        adapter.items.addAll(more);
+        adapter.notifyDataSetChanged();
         updateKeys();
     }
 
@@ -130,7 +228,7 @@ public abstract class MenuActivity extends KeyActivity {
     }
 
     private final class Rows extends BaseAdapter {
-        List<Item> items = Collections.emptyList();
+        List<Item> items = new ArrayList<>();
 
         @Override public int getCount() { return items.size(); }
         @Override public Item getItem(int position) { return items.get(position); }
@@ -154,7 +252,10 @@ public abstract class MenuActivity extends KeyActivity {
                 row.icon.setVisibility(View.GONE);
             }
             row.label.setText(item.label);
+            row.label.setTypeface(null, item.emphasized ? Typeface.BOLD : Typeface.NORMAL);
+            row.label.setTextColor(getColor(item.emphasized ? R.color.keypad_accent_border : R.color.keypad_primary));
             row.summary.setText(item.summary);
+            row.summary.setTextColor(getColor(item.emphasized ? R.color.keypad_primary : R.color.keypad_secondary));
             row.summary.setVisibility(item.summary == null || item.summary.length() == 0 ? View.GONE : View.VISIBLE);
             if (item.checked != null) {
                 row.toggle.setImageResource(item.checked ? R.drawable.keypad_switch_on : R.drawable.keypad_switch_off);

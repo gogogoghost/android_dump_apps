@@ -10,12 +10,11 @@ import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
-import android.provider.ContactsContract;
 import android.provider.Telephony;
 import android.telephony.SmsMessage;
 import android.text.TextUtils;
+import cc.jaxy.oos.common.ContactCache;
 
 public final class SmsEvents extends BroadcastReceiver {
     static final String SENT = "cc.jaxy.oos.messages.SENT";
@@ -74,14 +73,8 @@ public final class SmsEvents extends BroadcastReceiver {
 
     private static String resolveSenderName(Context context, String number) {
         if (TextUtils.isEmpty(number)) return context.getString(R.string.unknown_sender);
-        try (Cursor c = context.getContentResolver().query(
-                Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number)),
-                new String[]{ContactsContract.PhoneLookup.DISPLAY_NAME}, null, null, null)) {
-            if (c != null && c.moveToFirst() && !TextUtils.isEmpty(c.getString(0))) {
-                return c.getString(0);
-            }
-        } catch (Exception ignored) { }
-        return number;
+        String name = ContactCache.resolve(context, number);
+        return TextUtils.isEmpty(name) ? number : name;
     }
 
     private void notifyIncoming(Context context, CharSequence title, CharSequence body, Intent target) {
