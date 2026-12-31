@@ -111,6 +111,7 @@ final class UnifiedPushClient {
             return;
         }
         PushConfig.UpReg existing = cfg.findUpRegByToken(token);
+        if (existing != null && !pkg.equals(existing.pkg)) return;
         String topic = (existing != null && !TextUtils.isEmpty(existing.topic))
                 ? existing.topic : generateTopic();
         cfg.putUpReg(pkg, token, topic);

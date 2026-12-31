@@ -35,17 +35,18 @@
             android:name="com.google.android.gms.version"
             android:value="12451000" />
 
-        <!-- Single-process push daemon hosting both FCM (MCS) and UnifiedPush (ntfy) -->
         <service
             android:name="cc.jaxy.oos.push.PushCoreService"
+            android:exported="false" />
+
+        <service
+            android:name="cc.jaxy.oos.push.FcmRegistrationService"
             android:exported="true">
             <intent-filter>
                 <action android:name="com.google.android.c2dm.intent.REGISTER" />
                 <action android:name="com.google.android.c2dm.intent.UNREGISTER" />
                 <action android:name="com.google.android.gms.iid.InstanceID" />
                 <action android:name="com.google.android.gms.cloudmessaging.IMessengerCompat" />
-                <action android:name="cc.jaxy.oos.push.ACTION_START" />
-                <action android:name="cc.jaxy.oos.push.ACTION_HEARTBEAT" />
             </intent-filter>
         </service>
 
@@ -56,6 +57,7 @@
             <intent-filter>
                 <action android:name="com.google.android.c2dm.intent.REGISTER" />
                 <action android:name="com.google.android.c2dm.intent.UNREGISTER" />
+                <action android:name="com.google.iid.TOKEN_REQUEST" />
             </intent-filter>
         </receiver>
 
@@ -77,7 +79,7 @@
         <!-- Boot and connectivity receiver -->
         <receiver
             android:name="cc.jaxy.oos.push.BootReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

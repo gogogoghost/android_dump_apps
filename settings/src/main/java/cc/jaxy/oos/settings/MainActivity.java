@@ -33,6 +33,7 @@ import android.database.Cursor;
 import android.media.AudioManager;
 import android.media.Ringtone;
 import android.media.RingtoneManager;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.net.wifi.ScanResult;
 import android.net.wifi.WifiConfiguration;
@@ -83,6 +84,7 @@ public final class MainActivity extends MenuActivity {
     private static final int PAGE_PUSH_WHITELIST = 1009;
 
     private static final String IME_ID = "cc.jaxy.oos.ime/.KeypadImeService";
+    private static final String PEERS_MAC_ADDRESS = "android.permission.PEERS_MAC_ADDRESS";
     private static final String[][] IME_LANGS = {
             {"zh", "简体中文 (拼音)", "拼"},
             {"en", "English", "EN"},
@@ -454,18 +456,12 @@ public final class MainActivity extends MenuActivity {
     }
 
     private void toggleAirplaneMode(boolean enable) {
-        try {
-            Settings.Global.putInt(getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, enable ? 1 : 0);
-            Intent intent = new Intent(Intent.ACTION_AIRPLANE_MODE_CHANGED).putExtra("state", enable);
-            sendBroadcast(intent);
-            WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
-            if (enable && wifi != null && wifi.isWifiEnabled()) wifi.setWifiEnabled(false);
-            BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
-            if (enable && bt != null && bt.isEnabled()) bt.disable();
-            render();
-        } catch (SecurityException e) {
-            notice(R.string.privileged_required);
-        }
+        work(() -> {
+            ConnectivityManager connectivity = getSystemService(ConnectivityManager.class);
+            ConnectivityManager.class.getMethod("setAirplaneMode", boolean.class)
+                    .invoke(connectivity, enable);
+            return null;
+        }, ignored -> render(), () -> notice(R.string.privileged_required));
     }
 
     private List<Item> mobileInfo() {
@@ -574,7 +570,7 @@ public final class MainActivity extends MenuActivity {
     }
 
     private void scanWifi(WifiManager wifi) {
-        if (!allowed(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+        if (!allowed(PEERS_MAC_ADDRESS) && !allowed(Manifest.permission.ACCESS_COARSE_LOCATION)) {
             ask(Manifest.permission.ACCESS_COARSE_LOCATION);
         } else if (!wifi.startScan()) {
             notice(R.string.wifi_scan_failed);
@@ -977,14 +973,8 @@ public final class MainActivity extends MenuActivity {
         boolean touchSounds = Settings.System.getInt(getContentResolver(), Settings.System.SOUND_EFFECTS_ENABLED, 1) != 0;
         List<Item> rows = new ArrayList<>();
         if (audio != null) {
-            rows.add(Item.toggle(keypad_ic_volume, getText(R.string.silent_mode), null, silent, () -> {
-                try {
-                    audio.setRingerMode(silent ? AudioManager.RINGER_MODE_NORMAL : AudioManager.RINGER_MODE_SILENT);
-                    render();
-                } catch (SecurityException e) {
-                    notice(cc.jaxy.oos.common.R.string.keypad_unavailable);
-                }
-            }));
+            rows.add(Item.toggle(keypad_ic_volume, getText(R.string.silent_mode), null, silent,
+                    () -> setSilentMode(!silent)));
             rows.add(volume(audio, R.string.ring_volume, AudioManager.STREAM_RING));
             rows.add(volume(audio, R.string.media_volume, AudioManager.STREAM_MUSIC));
             rows.add(volume(audio, R.string.alarm_volume, AudioManager.STREAM_ALARM));
@@ -1004,6 +994,18 @@ public final class MainActivity extends MenuActivity {
         rows.add(Item.toggle(keypad_ic_volume, getText(R.string.keypad_sounds), null, touchSounds,
                 () -> set(Settings.System.SOUND_EFFECTS_ENABLED, touchSounds ? 0 : 1)));
         return rows;
+    }
+
+    private void setSilentMode(boolean silent) {
+        Intent intent = new Intent("cc.jaxy.oos.action.SET_SILENT_MODE")
+                .setPackage("com.android.systemui").putExtra("silent", silent);
+        sendOrderedBroadcast(intent, null, new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent reply) {
+                if (isFinishing() || isDestroyed()) return;
+                if (getResultCode() == RESULT_OK) render();
+                else notice(cc.jaxy.oos.common.R.string.keypad_unavailable);
+            }
+        }, null, RESULT_CANCELED, null, null);
     }
 
     private String ringtoneTitle(int type) {

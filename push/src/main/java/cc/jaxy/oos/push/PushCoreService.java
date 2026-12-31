@@ -10,10 +10,8 @@ import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.Handler;
-import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
-import android.os.Message;
 import android.os.Messenger;
 import android.os.SystemClock;
 import android.util.Log;
@@ -45,8 +43,6 @@ public final class PushCoreService extends Service
     private FcmMcsClient fcmClient;
     private UnifiedPushClient upClient;
     private ExecutorService regExecutor;
-    private HandlerThread messengerThread;
-    private Messenger rpcMessenger;
     private ConnectivityManager connectivity;
     private Network activeNetwork;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -81,26 +77,6 @@ public final class PushCoreService extends Service
         upClient = new UnifiedPushClient(this, cfg, this);
         regExecutor = Executors.newSingleThreadExecutor(r -> new Thread(r, "OosPushReg"));
 
-        messengerThread = new HandlerThread("OosPushRpc");
-        messengerThread.start();
-        rpcMessenger = new Messenger(new Handler(messengerThread.getLooper()) {
-            @Override
-            public void handleMessage(Message msg) {
-                if (msg != null && msg.obj instanceof Intent) {
-                    Intent in = (Intent) msg.obj;
-                    String act = in.getAction();
-                    boolean unreg = "com.google.android.c2dm.intent.UNREGISTER".equals(act);
-                    Messenger replyTo = msg.replyTo;
-                    regExecutor.execute(() -> {
-                        FcmRegistrar.handleRegisterIntent(PushCoreService.this, cfg, in, unreg, replyTo);
-                        if (cfg.isFcmEnabled()) {
-                            fcmClient.start();
-                        }
-                        broadcastStatus();
-                    });
-                }
-            }
-        });
         syncUnifiedPushReceiverState(this, cfg.isUpEnabled());
         sInstance = this;
         watchDefaultNetwork();
@@ -110,12 +86,12 @@ public final class PushCoreService extends Service
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : ACTION_START;
-        if ("com.google.android.c2dm.intent.REGISTER".equals(action)
-                || "com.google.android.c2dm.intent.UNREGISTER".equals(action)) {
-            final boolean unreg = "com.google.android.c2dm.intent.UNREGISTER".equals(action);
+        if (FcmRegistrationService.REGISTER.equals(action) || FcmRegistrationService.UNREGISTER.equals(action)) {
+            final boolean unreg = FcmRegistrationService.UNREGISTER.equals(action);
             final Intent copy = new Intent(intent);
+            Messenger reply = intent.getParcelableExtra(FcmRegistrationService.EXTRA_REPLY);
             regExecutor.execute(() -> {
-                FcmRegistrar.handleRegisterIntent(PushCoreService.this, cfg, copy, unreg, null);
+                FcmRegistrar.handleRegisterIntent(PushCoreService.this, cfg, copy, unreg, reply);
                 applyChannelStates();
                 broadcastStatus();
             });
@@ -166,7 +142,7 @@ public final class PushCoreService extends Service
 
     @Override
     public IBinder onBind(Intent intent) {
-        return rpcMessenger != null ? rpcMessenger.getBinder() : null;
+        return null;
     }
 
     @Override
@@ -181,7 +157,6 @@ public final class PushCoreService extends Service
         if (fcmClient != null) fcmClient.stop();
         if (upClient != null) upClient.stop();
         if (regExecutor != null) regExecutor.shutdownNow();
-        if (messengerThread != null) messengerThread.quitSafely();
         Log.i(TAG, "PushCoreService destroyed");
         super.onDestroy();
     }
@@ -265,7 +240,8 @@ public final class PushCoreService extends Service
     private PendingIntent heartbeatPendingIntent() {
         Intent i = new Intent(this, BootReceiver.class);
         i.setAction(ACTION_HEARTBEAT);
-        return PendingIntent.getBroadcast(this, 1001, i, PendingIntent.FLAG_UPDATE_CURRENT);
+        return PendingIntent.getBroadcast(this, 1001, i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private void broadcastStatus() {

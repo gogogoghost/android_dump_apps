@@ -17,6 +17,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.PermissionInfo;
 import android.content.res.ColorStateList;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.UserHandle;
@@ -44,6 +45,8 @@ public final class AppDetailsActivity extends KeyActivity {
     public static final String EXTRA_SHOW_NOTIFICATIONS = "show_notifications";
     private static final String ACTION_CANCEL_APP_NOTIFICATIONS = "cc.jaxy.oos.action.CANCEL_APP_NOTIFICATIONS";
     private static final int OP_POST_NOTIFICATION = 11;
+    private static final int FLAG_PERMISSION_POLICY_FIXED = 1 << 2;
+    private static final int FLAG_PERMISSION_SYSTEM_FIXED = 1 << 4;
 
     private AppDetailsBinding binding;
     private final DetailAdapter adapter = new DetailAdapter();
@@ -305,22 +308,28 @@ public final class AppDetailsActivity extends KeyActivity {
         }
         for (String perm : pkgInfo.requestedPermissions) {
             boolean granted = pm.checkPermission(perm, pkg) == PackageManager.PERMISSION_GRANTED;
-            boolean runtime = false;
-            try {
-                PermissionInfo info = pm.getPermissionInfo(perm, 0);
-                runtime = (info.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE)
-                        == PermissionInfo.PROTECTION_DANGEROUS;
-            } catch (PackageManager.NameNotFoundException ignored) { }
-            String label = concisePermLabel(pm, perm);
-            String permName = perm;
-            boolean isRuntime = runtime;
-            boolean isGranted = granted;
-            Runnable action = isRuntime ? () -> togglePermission(permName, !isGranted) : null;
-            rows.add(new Row(0, label,
+            boolean editable = canChangePermission(pm, perm);
+            Runnable action = editable ? () -> togglePermission(perm, !granted) : null;
+            rows.add(new Row(0, concisePermLabel(pm, perm),
                     getString(granted ? R.string.perm_granted : R.string.perm_denied),
-                    isRuntime ? isGranted : null, action));
+                    editable ? granted : null, action));
         }
         return rows;
+    }
+
+    private boolean canChangePermission(PackageManager pm, String permission) {
+        if (pkgInfo.applicationInfo.targetSdkVersion < Build.VERSION_CODES.M) return false;
+        try {
+            PermissionInfo info = pm.getPermissionInfo(permission, 0);
+            if ((info.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE)
+                    != PermissionInfo.PROTECTION_DANGEROUS) return false;
+            Method getFlags = PackageManager.class.getMethod("getPermissionFlags",
+                    String.class, String.class, UserHandle.class);
+            int flags = (Integer) getFlags.invoke(pm, permission, pkg, android.os.Process.myUserHandle());
+            return (flags & (FLAG_PERMISSION_POLICY_FIXED | FLAG_PERMISSION_SYSTEM_FIXED)) == 0;
+        } catch (PackageManager.NameNotFoundException | ReflectiveOperationException | SecurityException ignored) {
+            return false;
+        }
     }
 
     private String concisePermLabel(PackageManager pm, String perm) {

@@ -38,7 +38,8 @@ final class FcmRegistrar {
             boolean isUnregister, Messenger directReplyTo) {
         if (intent == null) return;
         Bundle extras = intent.getExtras();
-        String pkg = resolvePackage(intent, extras);
+        PendingIntent identity = FcmRegistrationService.registrationIdentity(intent);
+        String pkg = identity == null ? null : identity.getCreatorPackage();
         Messenger replyTo = directReplyTo;
         if (replyTo == null && extras != null) {
             Parcelable p = extras.getParcelable("google.messenger");
@@ -191,19 +192,6 @@ final class FcmRegistrar {
         sb.append(URLEncoder.encode(key, "UTF-8"));
         sb.append('=');
         sb.append(URLEncoder.encode(value, "UTF-8"));
-    }
-
-    private static String resolvePackage(Intent intent, Bundle extras) {
-        if (extras != null) {
-            Parcelable p = extras.getParcelable("app");
-            if (p instanceof PendingIntent) {
-                String creator = ((PendingIntent) p).getCreatorPackage();
-                if (!TextUtils.isEmpty(creator)) return creator;
-            }
-            String s = extras.getString("app");
-            if (!TextUtils.isEmpty(s)) return s;
-        }
-        return intent.getStringExtra("app");
     }
 
     @SuppressWarnings("deprecation")

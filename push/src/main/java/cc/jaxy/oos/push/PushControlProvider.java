@@ -32,6 +32,7 @@ public final class PushControlProvider extends ContentProvider {
         Context ctx = getContext();
         Bundle out = new Bundle();
         if (ctx == null || TextUtils.isEmpty(method)) return out;
+        ctx.enforceCallingOrSelfPermission("cc.jaxy.oos.permission.MANAGE_PUSH", "Manage OrangeOS push");
         PushConfig cfg = new PushConfig(ctx);
 
         switch (method) {

@@ -33,6 +33,7 @@ public final class GrantPermissionsActivity extends KeyActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        InstallerWindow.hideOverlays(this);
         Intent intent = getIntent();
         String action = intent == null ? null : intent.getAction();
         if ("android.intent.action.MANAGE_APP_PERMISSIONS".equals(action)
@@ -72,7 +73,8 @@ public final class GrantPermissionsActivity extends KeyActivity {
         }
         for (String perm : requested) {
             if (perm == null || !declared.contains(perm)) continue;
-            if (pm.checkPermission(perm, callingPkg) == PackageManager.PERMISSION_GRANTED) continue;
+            if (pm.checkPermission(perm, callingPkg) == PackageManager.PERMISSION_GRANTED
+                    || pm.isPermissionRevokedByPolicy(perm, callingPkg)) continue;
             try {
                 PermissionInfo info = pm.getPermissionInfo(perm, 0);
                 boolean dangerous = (info.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE)
@@ -121,9 +123,13 @@ public final class GrantPermissionsActivity extends KeyActivity {
                     String.class, String.class, UserHandle.class);
             UserHandle user = android.os.Process.myUserHandle();
             for (String perm : pending) {
-                grant.invoke(pm, callingPkg, perm, user);
+                try {
+                    grant.invoke(pm, callingPkg, perm, user);
+                } catch (ReflectiveOperationException e) {
+                    android.util.Log.w("KeypadInstaller", "Could not grant " + perm, e);
+                }
             }
-        } catch (Exception e) {
+        } catch (ReflectiveOperationException | SecurityException e) {
             android.util.Log.e("KeypadInstaller", "grantRuntimePermission failed", e);
         }
         finishWithResults();

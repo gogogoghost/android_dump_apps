@@ -306,7 +306,18 @@ public final class Shell {
                     status.imeBadge.setVisibility(View.GONE);
                 }
             }
-        }, new IntentFilter(IME_STATE), null, handler);
+        }, new IntentFilter(IME_STATE), "cc.jaxy.oos.permission.UPDATE_IME_STATE", handler);
+        context.registerReceiver(new BroadcastReceiver() {
+            @Override public void onReceive(Context ignored, Intent intent) {
+                AudioManager audio = context.getSystemService(AudioManager.class);
+                if (audio != null && intent.hasExtra("silent")
+                        && setSilentMode(audio, intent.getBooleanExtra("silent", false))
+                        && isOrderedBroadcast()) {
+                    setResultCode(Activity.RESULT_OK);
+                }
+            }
+        }, new IntentFilter("cc.jaxy.oos.action.SET_SILENT_MODE"),
+                "cc.jaxy.oos.permission.SET_RINGER_MODE", handler);
         context.registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context ignored, Intent intent) {
                 String targetPkg = intent.getStringExtra("package");
@@ -992,6 +1003,17 @@ public final class Shell {
         }
     }
 
+    private boolean setSilentMode(AudioManager audio, boolean silent) {
+        int mode = silent ? AudioManager.RINGER_MODE_SILENT : AudioManager.RINGER_MODE_NORMAL;
+        try {
+            audio.setRingerMode(mode);
+            return audio.getRingerMode() == mode;
+        } catch (SecurityException exception) {
+            Log.w(TAG, "Cannot change the ringer mode", exception);
+            return false;
+        }
+    }
+
     void showQuickControls() {
         if (quickSheet != null || lockVisible || keyguard.isShowing() || eventsDisabled) return;
         if (events == null) showEvents();
@@ -1023,10 +1045,7 @@ public final class Shell {
         if (audio != null) {
             boolean silent = audio.getRingerMode() != AudioManager.RINGER_MODE_NORMAL;
             items.add(context.getString(R.string.qs_silent, context.getText(silent ? R.string.qs_on : R.string.qs_off)));
-            actions.add(() -> {
-                try { audio.setRingerMode(silent ? AudioManager.RINGER_MODE_NORMAL : AudioManager.RINGER_MODE_SILENT); }
-                catch (SecurityException ignored) { }
-            });
+            actions.add(() -> setSilentMode(audio, !silent));
         }
         items.add(context.getText(R.string.qs_settings));
         actions.add(() -> {

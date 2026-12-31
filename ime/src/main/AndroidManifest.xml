@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <permission android:name="cc.jaxy.oos.permission.UPDATE_IME_STATE" android:protectionLevel="signature" />
+    <uses-permission android:name="cc.jaxy.oos.permission.UPDATE_IME_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <application android:allowBackup="false" android:directBootAware="true"
         android:icon="@android:drawable/ic_menu_edit"

@@ -10,6 +10,7 @@ import android.content.pm.PermissionInfo;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.UserManager;
 import android.view.KeyEvent;
 import android.view.View;
 import java.io.File;
@@ -40,6 +41,7 @@ public final class MainActivity extends KeyActivity implements ResultReceiver.Ca
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        InstallerWindow.hideOverlays(this);
         binding = InstallerScreenBinding.inflate(getLayoutInflater());
         bindActions(binding.actions);
         setContentView(binding.getRoot());
@@ -98,10 +100,21 @@ public final class MainActivity extends KeyActivity implements ResultReceiver.Ca
         String action = intent.getAction();
         Uri data = intent.getData();
         if (Intent.ACTION_DELETE.equals(action) || Intent.ACTION_UNINSTALL_PACKAGE.equals(action)) {
-            prepareUninstall(data.getSchemeSpecificPart());
+            if (checkPackagePolicy(false)) prepareUninstall(data.getSchemeSpecificPart());
         } else {
-            prepareInstall(data);
+            if (checkPackagePolicy(true)) prepareInstall(data);
         }
+    }
+
+    private boolean checkPackagePolicy(boolean install) {
+        UserManager users = getSystemService(UserManager.class);
+        String restriction = install ? UserManager.DISALLOW_INSTALL_APPS : UserManager.DISALLOW_UNINSTALL_APPS;
+        if (users.hasUserRestriction(restriction)
+                || (install && users.hasUserRestriction(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES))) {
+            showResult(false, getString(R.string.err_blocked), null, false);
+            return false;
+        }
+        return true;
     }
 
     private void prepareInstall(Uri uri) {
@@ -211,7 +224,7 @@ public final class MainActivity extends KeyActivity implements ResultReceiver.Ca
     }
 
     private void startInstall() {
-        if (busy || cachedApk == null || !cachedApk.isFile()) return;
+        if (busy || cachedApk == null || !cachedApk.isFile() || !checkPackagePolicy(true)) return;
         File apk = cachedApk;
         cachedApk = null;
         PendingIntent callback = beginOperation(ResultReceiver.MODE_INSTALL);
@@ -288,7 +301,7 @@ public final class MainActivity extends KeyActivity implements ResultReceiver.Ca
     }
 
     private void startUninstall() {
-        if (busy || targetPackage == null) return;
+        if (busy || targetPackage == null || !checkPackagePolicy(false)) return;
         PendingIntent callback = beginOperation(ResultReceiver.MODE_UNINSTALL);
         try {
             getPackageManager().getPackageInstaller().uninstall(targetPackage, callback.getIntentSender());
