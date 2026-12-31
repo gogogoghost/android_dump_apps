@@ -17,6 +17,14 @@
     <string name="paused">Paused</string>
     <string name="presets">Presets</string>
     <string name="invalid_time">Enter a valid time in HHMM format</string>
-    <string name="custom_timer">Custom minutes</string>
-    <string name="custom_minutes_hint">Minutes (1–999)</string>
+    <string name="custom_timer">Custom duration</string>
+    <string name="custom_duration_hint">HHMMSS, e.g. 130 for 1 min 30 sec</string>
+    <string name="invalid_duration">Enter a duration from 1 second to 99:59:59</string>
+    <string name="timer_finished">Timer finished</string>
+    <string name="alarm_ringing">Alarm ringing</string>
+    <string name="snooze">Snooze 5 min</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="edit_alarm">Edit alarm</string>
+    <string name="manage_alarms">Alarms</string>
+    <string name="next_alarm_count">%1$s · %2$d alarms</string>
 </resources>

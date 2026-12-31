@@ -9,6 +9,7 @@
     <string name="loading_apk">Reading package…</string>
     <string name="installing">Installing…</string>
     <string name="uninstalling">Uninstalling…</string>
+    <string name="operation_in_progress">A package operation is in progress</string>
     <string name="badge_new">New app</string>
     <string name="badge_update">Update</string>
     <string name="badge_remove">Remove app</string>

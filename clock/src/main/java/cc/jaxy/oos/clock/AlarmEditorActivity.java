@@ -10,14 +10,18 @@ import cc.jaxy.oos.common.FormActivity;
 import cc.jaxy.oos.common.KeypadEditText;
 
 public final class AlarmEditorActivity extends FormActivity {
+    static final String EXTRA_ID = "alarm_id";
     private KeypadEditText time;
+    private int id;
+    private boolean saving;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        heading(getText(R.string.set_alarm));
+        id = getIntent().getIntExtra(EXTRA_ID, 0);
+        heading(getText(id == 0 ? R.string.set_alarm : R.string.edit_alarm));
         Calendar current = Calendar.getInstance();
-        long alarm = AlarmStore.read(this);
-        if (alarm > System.currentTimeMillis()) current.setTimeInMillis(alarm);
+        long alarm = id == 0 ? 0 : AlarmStore.alarm(this, id);
+        if (alarm > 0) current.setTimeInMillis(alarm);
         time = field(R.id.alarm_time, R.string.alarm_time, InputType.TYPE_CLASS_NUMBER,
                 String.format(Locale.ROOT, "%02d%02d", current.get(Calendar.HOUR_OF_DAY), current.get(Calendar.MINUTE)), false);
         time.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4)});
@@ -27,6 +31,7 @@ public final class AlarmEditorActivity extends FormActivity {
     }
 
     private void save() {
+        if (saving) return;
         String input = time.getText().toString();
         if (!input.matches("[0-9]{4}")) { notice(R.string.invalid_time); return; }
         int hour = Integer.parseInt(input.substring(0, 2));
@@ -38,8 +43,14 @@ public final class AlarmEditorActivity extends FormActivity {
         date.set(Calendar.SECOND, 0);
         date.set(Calendar.MILLISECOND, 0);
         if (date.getTimeInMillis() <= System.currentTimeMillis()) date.add(Calendar.DAY_OF_YEAR, 1);
-        AlarmStore.schedule(this, date.getTimeInMillis(), false);
-        finish();
+        saving = true;
+        work(() -> {
+            AlarmStore.saveAlarm(this, id, date.getTimeInMillis());
+            return true;
+        }, saved -> finish(), () -> {
+            saving = false;
+            notice(cc.jaxy.oos.common.R.string.keypad_error);
+        });
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {

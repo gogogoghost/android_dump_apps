@@ -1,1 +1,7 @@
-<resources><item type="id" name="title" /><item type="id" name="time" /></resources>
+<resources>
+    <item type="id" name="title" />
+    <item type="id" name="time" />
+    <item type="id" name="begin_day" />
+    <item type="id" name="end_day" />
+    <item type="id" name="end_time" />
+</resources>

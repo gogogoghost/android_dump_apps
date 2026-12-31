@@ -15,4 +15,12 @@
     <string name="jump_to_date">Jump to date</string>
     <string name="date_hint">YYYY-MM-DD</string>
     <string name="invalid_date">Enter date as YYYY-MM-DD</string>
+    <string name="edit">Edit event</string>
+    <string name="event_date">Start date (YYYYMMDD)</string>
+    <string name="event_end_date">End date (YYYYMMDD)</string>
+    <string name="event_end_time">End time (HHMM)</string>
+    <string name="all_day_hint">Leave both times blank for an all-day event.</string>
+    <string name="event_invalid_date">Enter dates as YYYYMMDD and times as HHMM</string>
+    <string name="event_invalid_end">End must be after start</string>
+    <string name="edit_unavailable">This event cannot be edited here</string>
 </resources>

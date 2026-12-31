@@ -21,38 +21,71 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import cc.jaxy.oos.common.KeyActivity;
 import cc.jaxy.oos.installer.databinding.InstallerScreenBinding;
 
 public final class MainActivity extends KeyActivity implements ResultReceiver.Callback {
-    private static final int MAX_SHOWN_PERMS = 6;
-
     private InstallerScreenBinding binding;
     private File cachedApk;
     private String targetPackage;
     private boolean busy;
     private boolean finished;
+    private String operation;
+    private int operationMode;
+    private boolean resultOk;
+    private String resultHeadline;
+    private String resultPackage;
+    private boolean resultCanOpen;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         binding = InstallerScreenBinding.inflate(getLayoutInflater());
         bindActions(binding.actions);
         setContentView(binding.getRoot());
-        ResultReceiver.setCallback(this);
-        handleIntent(getIntent());
+        operation = state == null ? UUID.randomUUID().toString() : state.getString("operation");
+        if (state != null && state.getBoolean("finished")) {
+            showResult(state.getBoolean("resultOk"), state.getString("resultHeadline"),
+                    state.getString("resultPackage"), state.getBoolean("resultCanOpen"));
+        } else if (state != null && state.getBoolean("busy")) {
+            targetPackage = state.getString("targetPackage");
+            showProgress(state.getInt("mode"));
+            ResultReceiver.attach(this, operation, this);
+        } else {
+            handleIntent(getIntent());
+        }
     }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (busy) {
+            notice(R.string.operation_in_progress);
+            return;
+        }
         setIntent(intent);
         cleanupTemp();
+        ResultReceiver.forget(this, operation);
+        operation = UUID.randomUUID().toString();
         finished = false;
-        busy = false;
         handleIntent(intent);
     }
 
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("operation", operation);
+        state.putString("targetPackage", targetPackage);
+        state.putInt("mode", operationMode);
+        state.putBoolean("busy", busy);
+        state.putBoolean("finished", finished);
+        state.putBoolean("resultOk", resultOk);
+        state.putString("resultHeadline", resultHeadline);
+        state.putString("resultPackage", resultPackage);
+        state.putBoolean("resultCanOpen", resultCanOpen);
+    }
+
     @Override protected void onDestroy() {
-        ResultReceiver.setCallback(null);
+        ResultReceiver.detach(operation, this);
+        if (isFinishing()) ResultReceiver.forget(this, operation);
         cleanupTemp();
         super.onDestroy();
     }
@@ -81,48 +114,64 @@ public final class MainActivity extends KeyActivity implements ResultReceiver.Ca
         binding.progress.setVisibility(View.VISIBLE);
         softKeys(0, null, 0, null, cc.jaxy.oos.common.R.string.keypad_cancel, this::finish);
 
-        work(() -> {
-            File tmp = new File(getCacheDir(), "pending.apk");
-            try (InputStream in = getContentResolver().openInputStream(uri);
-                 OutputStream out = new FileOutputStream(tmp)) {
-                if (in == null) throw new IOException("Null stream");
-                byte[] buf = new byte[16384];
-                int n;
-                while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
-            }
-            PackageManager pm = getPackageManager();
-            PackageInfo archive = pm.getPackageArchiveInfo(tmp.getAbsolutePath(), PackageManager.GET_PERMISSIONS);
-            if (archive == null || archive.applicationInfo == null) {
-                tmp.delete();
-                throw new IOException("Invalid archive");
-            }
-            archive.applicationInfo.sourceDir = tmp.getAbsolutePath();
-            archive.applicationInfo.publicSourceDir = tmp.getAbsolutePath();
-            CharSequence label = archive.applicationInfo.loadLabel(pm);
-            Drawable icon = archive.applicationInfo.loadIcon(pm);
-            String existingVersion = null;
+        String expected = operation;
+        runBackground(() -> {
+            File tmp = null;
             try {
-                PackageInfo existing = pm.getPackageInfo(archive.packageName, 0);
-                existingVersion = existing.versionName == null ? "" : existing.versionName;
-            } catch (PackageManager.NameNotFoundException ignored) { }
-            List<String> perms = new ArrayList<>();
-            if (archive.requestedPermissions != null) {
-                for (String perm : archive.requestedPermissions) {
-                    try {
-                        PermissionInfo info = pm.getPermissionInfo(perm, 0);
-                        CharSequence pl = info.loadLabel(pm);
-                        if (pl != null && pl.length() > 0) {
-                            String s = pl.toString();
-                            if (!perms.contains(s)) perms.add(s);
-                        }
-                    } catch (PackageManager.NameNotFoundException ignored) { }
-                }
+                tmp = File.createTempFile("pending-", ".apk", getCacheDir());
+                ApkPreview preview = readPreview(uri, tmp);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || !expected.equals(operation)) preview.file.delete();
+                    else showInstallPreview(preview);
+                });
+            } catch (IOException | RuntimeException e) {
+                if (tmp != null) tmp.delete();
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && expected.equals(operation)) {
+                        showResult(false, getString(R.string.parse_failed), null, false);
+                    }
+                });
             }
-            return new ApkPreview(tmp, archive.packageName,
-                    label == null ? archive.packageName : label.toString(),
-                    archive.versionName == null ? "0" : archive.versionName,
-                    existingVersion, tmp.length(), icon, perms);
-        }, this::showInstallPreview, () -> showResult(false, getString(R.string.parse_failed), null, false));
+        });
+    }
+
+    private ApkPreview readPreview(Uri uri, File tmp) throws IOException {
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             OutputStream out = new FileOutputStream(tmp)) {
+            if (in == null) throw new IOException("Null stream");
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+        }
+        PackageManager pm = getPackageManager();
+        PackageInfo archive = pm.getPackageArchiveInfo(tmp.getAbsolutePath(), PackageManager.GET_PERMISSIONS);
+        if (archive == null || archive.applicationInfo == null) throw new IOException("Invalid archive");
+        archive.applicationInfo.sourceDir = tmp.getAbsolutePath();
+        archive.applicationInfo.publicSourceDir = tmp.getAbsolutePath();
+        CharSequence label = archive.applicationInfo.loadLabel(pm);
+        Drawable icon = archive.applicationInfo.loadIcon(pm);
+        String existingVersion = null;
+        try {
+            PackageInfo existing = pm.getPackageInfo(archive.packageName, 0);
+            existingVersion = existing.versionName == null ? "" : existing.versionName;
+        } catch (PackageManager.NameNotFoundException ignored) { }
+        List<String> perms = new ArrayList<>();
+        if (archive.requestedPermissions != null) {
+            for (String perm : archive.requestedPermissions) {
+                try {
+                    PermissionInfo info = pm.getPermissionInfo(perm, 0);
+                    CharSequence pl = info.loadLabel(pm);
+                    if (pl != null && pl.length() > 0) {
+                        String s = pl.toString();
+                        if (!perms.contains(s)) perms.add(s);
+                    }
+                } catch (PackageManager.NameNotFoundException ignored) { }
+            }
+        }
+        return new ApkPreview(tmp, archive.packageName,
+                label == null ? archive.packageName : label.toString(),
+                archive.versionName == null ? "0" : archive.versionName,
+                existingVersion, tmp.length(), icon, perms);
     }
 
     private void showInstallPreview(ApkPreview preview) {
@@ -151,13 +200,9 @@ public final class MainActivity extends KeyActivity implements ResultReceiver.Ca
             binding.detail.setText(R.string.no_permissions);
         } else {
             StringBuilder sb = new StringBuilder();
-            int shown = Math.min(preview.permissions.size(), MAX_SHOWN_PERMS);
-            for (int i = 0; i < shown; i++) {
+            for (int i = 0; i < preview.permissions.size(); i++) {
                 if (i > 0) sb.append('\n');
                 sb.append("• ").append(preview.permissions.get(i));
-            }
-            if (preview.permissions.size() > shown) {
-                sb.append('\n').append(getString(R.string.more_permissions, preview.permissions.size() - shown));
             }
             binding.detail.setText(sb.toString());
         }
@@ -167,42 +212,42 @@ public final class MainActivity extends KeyActivity implements ResultReceiver.Ca
 
     private void startInstall() {
         if (busy || cachedApk == null || !cachedApk.isFile()) return;
-        busy = true;
-        binding.infoCard.setVisibility(View.GONE);
-        binding.progress.setVisibility(View.VISIBLE);
-        binding.meta.setText(R.string.installing);
-        softKeys(0, null, 0, null, 0, null);
         File apk = cachedApk;
+        cachedApk = null;
+        PendingIntent callback = beginOperation(ResultReceiver.MODE_INSTALL);
+        String packageName = targetPackage;
+        String expected = operation;
         work(() -> {
-            PackageInstaller installer = getPackageManager().getPackageInstaller();
-            PackageInstaller.SessionParams params =
-                    new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-            params.setSize(apk.length());
-            int sessionId = installer.createSession(params);
-            try (PackageInstaller.Session session = installer.openSession(sessionId)) {
-                try (InputStream in = new FileInputStream(apk);
-                     OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
-                    byte[] buf = new byte[16384];
-                    int n;
-                    while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
-                    session.fsync(out);
+            try {
+                PackageInstaller installer = getPackageManager().getPackageInstaller();
+                PackageInstaller.SessionParams params =
+                        new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                params.setAppPackageName(packageName);
+                params.setSize(apk.length());
+                int sessionId = installer.createSession(params);
+                try (PackageInstaller.Session session = installer.openSession(sessionId)) {
+                    try (InputStream in = new FileInputStream(apk);
+                         OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+                        session.fsync(out);
+                    }
+                    session.commit(callback.getIntentSender());
+                } catch (Exception e) {
+                    try { installer.abandonSession(sessionId); } catch (RuntimeException ignored) { }
+                    throw e;
                 }
-                Intent callback = new Intent(ResultReceiver.ACTION_RESULT)
-                        .setClass(this, ResultReceiver.class)
-                        .putExtra(ResultReceiver.EXTRA_MODE, ResultReceiver.MODE_INSTALL);
-                PendingIntent pi = PendingIntent.getBroadcast(this, sessionId, callback,
-                        PendingIntent.FLAG_UPDATE_CURRENT);
-                session.commit(pi.getIntentSender());
             } catch (Exception e) {
-                android.util.Log.e("KeypadInstaller", "Install session failed", e);
-                try { installer.abandonSession(sessionId); } catch (Exception ignored) { }
-                throw e;
+                sendBroadcast(new Intent(ResultReceiver.ACTION_RESULT).setClass(this, ResultReceiver.class)
+                        .putExtra(ResultReceiver.EXTRA_OPERATION, expected)
+                        .putExtra(ResultReceiver.EXTRA_MODE, ResultReceiver.MODE_INSTALL)
+                        .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE));
+            } finally {
+                apk.delete();
             }
             return null;
-        }, ignored -> { }, () -> {
-            busy = false;
-            showResult(false, getString(R.string.install_failed), null, false);
-        });
+        }, ignored -> { }, () -> { });
     }
 
     private void prepareUninstall(String pkg) {
@@ -244,28 +289,42 @@ public final class MainActivity extends KeyActivity implements ResultReceiver.Ca
 
     private void startUninstall() {
         if (busy || targetPackage == null) return;
-        busy = true;
-        binding.infoCard.setVisibility(View.GONE);
-        binding.progress.setVisibility(View.VISIBLE);
-        binding.meta.setText(R.string.uninstalling);
-        softKeys(0, null, 0, null, 0, null);
+        PendingIntent callback = beginOperation(ResultReceiver.MODE_UNINSTALL);
         try {
-            Intent callback = new Intent(ResultReceiver.ACTION_RESULT)
-                    .setClass(this, ResultReceiver.class)
-                    .putExtra(ResultReceiver.EXTRA_MODE, ResultReceiver.MODE_UNINSTALL);
-            PendingIntent pi = PendingIntent.getBroadcast(this, targetPackage.hashCode(), callback,
-                    PendingIntent.FLAG_UPDATE_CURRENT);
-            getPackageManager().getPackageInstaller().uninstall(targetPackage, pi.getIntentSender());
+            getPackageManager().getPackageInstaller().uninstall(targetPackage, callback.getIntentSender());
         } catch (SecurityException exception) {
-            busy = false;
-            showResult(false, getString(R.string.err_blocked), null, false);
+            onPackageResult(ResultReceiver.MODE_UNINSTALL, PackageInstaller.STATUS_FAILURE_BLOCKED, targetPackage);
         }
     }
 
-    @Override public void onPackageResult(int mode, int status, String packageName, String message) {
+    private PendingIntent beginOperation(int mode) {
+        showProgress(mode);
+        ResultReceiver.attach(this, operation, this);
+        Intent callback = new Intent(ResultReceiver.ACTION_RESULT).setClass(this, ResultReceiver.class)
+                .setData(Uri.fromParts("operation", operation, null))
+                .putExtra(ResultReceiver.EXTRA_OPERATION, operation)
+                .putExtra(ResultReceiver.EXTRA_MODE, mode);
+        return PendingIntent.getBroadcast(this, 0, callback, PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private void showProgress(int mode) {
+        busy = true;
+        operationMode = mode;
+        boolean install = mode == ResultReceiver.MODE_INSTALL;
+        binding.title.setText(install ? R.string.install_title : R.string.uninstall_title);
+        binding.appLabel.setText(targetPackage);
+        binding.badge.setVisibility(View.GONE);
+        binding.infoCard.setVisibility(View.GONE);
+        binding.progress.setVisibility(View.VISIBLE);
+        binding.meta.setText(install ? R.string.installing : R.string.uninstalling);
+        softKeys(0, null, 0, null, 0, null);
+    }
+
+    @Override public void onPackageResult(int mode, int status, String packageName) {
         runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) return;
+            if (isFinishing() || isDestroyed() || !busy || operationMode != mode) return;
             busy = false;
+            ResultReceiver.detach(operation, this);
             cleanupTemp();
             boolean ok = status == PackageInstaller.STATUS_SUCCESS;
             if (ok) {
@@ -282,6 +341,13 @@ public final class MainActivity extends KeyActivity implements ResultReceiver.Ca
 
     private void showResult(boolean ok, String headline, String openPackage, boolean canOpen) {
         finished = true;
+        resultOk = ok;
+        resultHeadline = headline;
+        resultPackage = openPackage;
+        resultCanOpen = canOpen;
+        if (getIntent() != null && getIntent().getBooleanExtra(Intent.EXTRA_RETURN_RESULT, false)) {
+            setResult(ok ? RESULT_OK : RESULT_FIRST_USER);
+        }
         binding.progress.setVisibility(View.GONE);
         binding.badge.setVisibility(View.GONE);
         binding.infoCard.setVisibility(View.GONE);
@@ -302,6 +368,8 @@ public final class MainActivity extends KeyActivity implements ResultReceiver.Ca
 
     private String errorText(int status) {
         switch (status) {
+            case PackageInstaller.STATUS_FAILURE: return getString(operationMode == ResultReceiver.MODE_INSTALL
+                    ? R.string.install_failed : R.string.uninstall_failed);
             case PackageInstaller.STATUS_FAILURE_ABORTED: return getString(R.string.err_aborted);
             case PackageInstaller.STATUS_FAILURE_BLOCKED: return getString(R.string.err_blocked);
             case PackageInstaller.STATUS_FAILURE_CONFLICT: return getString(R.string.err_conflict);

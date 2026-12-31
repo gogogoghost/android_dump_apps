@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.List;
 import java.util.Locale;
 import cc.jaxy.oos.clock.databinding.ClockScreenBinding;
 import cc.jaxy.oos.common.KeyActivity;
@@ -67,13 +68,14 @@ public final class MainActivity extends KeyActivity {
     }
 
     private void showAlarm() {
-        long alarm = AlarmStore.read(this);
-        boolean active = alarm > System.currentTimeMillis();
+        List<AlarmStore.Alarm> alarms = AlarmStore.alarms(this);
         binding.modeIcon.setImageResource(cc.jaxy.oos.common.R.drawable.keypad_ic_alarm);
-        binding.value.setText(active ? DateFormat.getTimeFormat(this).format(alarm) : getText(R.string.off));
-        LocalDate date = Instant.ofEpochMilli(alarm).atZone(ZoneId.systemDefault()).toLocalDate();
-        binding.state.setText(active ? date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)) : "");
-        softKeys(R.string.disable, active ? this::disableAlarm : null, R.string.set, this::editAlarm, BACK, this::finish);
+        AlarmStore.Alarm next = alarms.isEmpty() ? null : alarms.get(0);
+        binding.value.setText(next == null ? getText(R.string.off) : DateFormat.getTimeFormat(this).format(next.when));
+        binding.state.setText(next == null ? "" : alarms.size() == 1 ? alarmDate(next.when)
+                : getString(R.string.next_alarm_count, alarmDate(next.when), alarms.size()));
+        softKeys(R.string.manage_alarms, alarms.isEmpty() ? null : this::showAlarmList,
+                R.string.set, () -> editAlarm(0), BACK, this::finish);
     }
 
     private void showTimer() {
@@ -107,9 +109,34 @@ public final class MainActivity extends KeyActivity {
                 : String.format(Locale.getDefault(), "%02d:%02d", m, s);
     }
 
-    private void editAlarm() { open(new Intent(this, AlarmEditorActivity.class)); }
-    private void disableAlarm() { AlarmStore.cancel(this, false); render(); }
-    private void stopTimer() { AlarmStore.cancel(this, true); render(); }
+    private String alarmDate(long when) {
+        LocalDate date = Instant.ofEpochMilli(when).atZone(ZoneId.systemDefault()).toLocalDate();
+        return date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM));
+    }
+
+    private void showAlarmList() {
+        List<AlarmStore.Alarm> alarms = AlarmStore.alarms(this);
+        CharSequence[] labels = new CharSequence[alarms.size() + 1];
+        Runnable[] commands = new Runnable[labels.length];
+        labels[0] = getText(R.string.set_alarm);
+        commands[0] = () -> editAlarm(0);
+        for (int index = 0; index < alarms.size(); index++) {
+            AlarmStore.Alarm alarm = alarms.get(index);
+            String label = DateFormat.getTimeFormat(this).format(alarm.when) + " · " + alarmDate(alarm.when);
+            labels[index + 1] = label;
+            commands[index + 1] = () -> options(label, new CharSequence[]{getText(R.string.edit_alarm),
+                    getText(R.string.disable)}, () -> editAlarm(alarm.id), () -> confirm(getText(R.string.disable), label,
+                            getText(R.string.disable), () -> { AlarmStore.deleteAlarm(this, alarm.id); render(); },
+                            getText(cc.jaxy.oos.common.R.string.keypad_cancel), true));
+        }
+        options(R.string.manage_alarms, labels, commands);
+    }
+
+    private void editAlarm(int id) {
+        open(new Intent(this, AlarmEditorActivity.class).putExtra(AlarmEditorActivity.EXTRA_ID, id));
+    }
+
+    private void stopTimer() { AlarmStore.stopTimer(this); render(); }
 
     private void timerOptions() {
         int[] minutes = {1, 3, 5, 10, 15, 30};
@@ -118,10 +145,7 @@ public final class MainActivity extends KeyActivity {
         for (int i = 0; i < minutes.length; i++) {
             int value = minutes[i];
             labels[i] = getString(R.string.minutes, value);
-            commands[i] = () -> {
-                AlarmStore.schedule(this, SystemClock.elapsedRealtime() + value * 60_000L, true);
-                render();
-            };
+            commands[i] = () -> startTimer(value * 60L);
         }
         labels[minutes.length] = getText(R.string.custom_timer);
         commands[minutes.length] = this::promptCustomTimer;
@@ -129,16 +153,25 @@ public final class MainActivity extends KeyActivity {
     }
 
     private void promptCustomTimer() {
-        input(getText(R.string.custom_timer), getText(R.string.custom_minutes_hint), "",
+        input(getText(R.string.custom_timer), getText(R.string.custom_duration_hint), "",
                 InputType.TYPE_CLASS_NUMBER, getText(R.string.start), text -> {
-                    try {
-                        int mins = Integer.parseInt(text.trim());
-                        if (mins >= 1 && mins <= 999) {
-                            AlarmStore.schedule(this, SystemClock.elapsedRealtime() + mins * 60_000L, true);
-                            render();
-                        }
-                    } catch (NumberFormatException ignored) { }
+                    String value = text.trim();
+                    if (!value.matches("[0-9]{1,6}")) { notice(R.string.invalid_duration); return; }
+                    int digits = Integer.parseInt(value);
+                    int seconds = digits % 100;
+                    int minutes = digits / 100 % 100;
+                    int hours = digits / 10_000;
+                    if (digits == 0 || seconds > 59 || minutes > 59) {
+                        notice(R.string.invalid_duration);
+                        return;
+                    }
+                    startTimer(hours * 3600L + minutes * 60L + seconds);
                 });
+    }
+
+    private void startTimer(long seconds) {
+        AlarmStore.startTimer(this, SystemClock.elapsedRealtime() + seconds * 1000L);
+        render();
     }
 
     private void toggleStopwatch() {
@@ -160,7 +193,7 @@ public final class MainActivity extends KeyActivity {
         if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
             if (key == KeyEvent.KEYCODE_DPAD_LEFT) show((page + 2) % 3);
             else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) show((page + 1) % 3);
-            else if (page == ALARM) editAlarm();
+            else if (page == ALARM) editAlarm(0);
             else if (page == STOPWATCH) toggleStopwatch();
             else if (AlarmStore.timer(this) > SystemClock.elapsedRealtime()) stopTimer();
             else timerOptions();

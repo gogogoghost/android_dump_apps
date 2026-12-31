@@ -1,9 +1,14 @@
 package cc.jaxy.oos.contacts;
 
 import android.Manifest;
+import android.content.ContentUris;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.ContactsContract.CommonDataKinds.Phone;
+import android.telephony.SubscriptionInfo;
+import android.telephony.SubscriptionManager;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.KeyEvent;
@@ -36,10 +41,15 @@ public final class MainActivity extends KeyActivity {
     private boolean editing;
     private boolean loaded;
     private boolean failed;
+    private boolean pickNumber;
+    private boolean importing;
+    private Uri pendingEditLookup;
     private long selection = -1;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        pickNumber = Intent.ACTION_PICK.equals(getIntent().getAction())
+                && Phone.CONTENT_TYPE.equals(getIntent().getType());
         store = new ContactStore(getContentResolver());
         binding = ContactsBinding.inflate(getLayoutInflater());
         bindActions(binding.actions);
@@ -48,6 +58,7 @@ public final class MainActivity extends KeyActivity {
             query = state.getString("query", "");
             numericQuery = state.getBoolean("numeric");
             selection = state.getLong("selected", -1);
+            pendingEditLookup = state.getParcelable("pending_edit");
         }
         if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) {
             binding.searchButton.setText(R.string.search);
@@ -60,7 +71,7 @@ public final class MainActivity extends KeyActivity {
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
         });
-        binding.list.setOnItemClickListener((parent, view, position, id) -> detail(shown.get(position)));
+        binding.list.setOnItemClickListener((parent, view, position, id) -> select(shown.get(position)));
         binding.searchButton.setOnClickListener(view -> beginSearch());
         binding.search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
@@ -87,12 +98,22 @@ public final class MainActivity extends KeyActivity {
         state.putString("query", query);
         state.putBoolean("numeric", numericQuery);
         state.putLong("selected", selection);
+        state.putParcelable("pending_edit", pendingEditLookup);
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(request, permissions, grants);
-        if (request == 2 && allowed(WRITE)) create();
-        else reload();
+        if (request == 3) {
+            if (allowed(Manifest.permission.READ_PHONE_STATE, READ, WRITE)) chooseSimImport();
+            return;
+        }
+        if (request != 2) {
+            reload();
+            return;
+        }
+        Uri lookup = pendingEditLookup;
+        pendingEditLookup = null;
+        if (allowed(WRITE)) openEditor(lookup);
     }
 
     private void reload() {
@@ -129,6 +150,7 @@ public final class MainActivity extends KeyActivity {
             String folded = ContactSearch.fold(query);
             String digits = ContactSearch.numberQuery(folded);
             for (Contact contact : people) {
+                if (pickNumber && contact.numbers.isEmpty()) continue;
                 if (ContactSearch.matches(contact, folded, numericQuery, digits)) shown.add(contact);
             }
         }
@@ -149,10 +171,15 @@ public final class MainActivity extends KeyActivity {
         } else if (editing) {
             softKeys(R.string.done, this::endSearch, 0, null,
                     cc.jaxy.oos.common.R.string.keypad_back, this::endSearch);
+        } else if (pickNumber) {
+            softKeys(R.string.search, this::beginSearch, R.string.select,
+                    shown.isEmpty() ? null : () -> select(current()),
+                    query.isEmpty() ? cc.jaxy.oos.common.R.string.keypad_back : R.string.clear, this::onBackPressed);
         } else {
-            softKeys(failed && !loaded ? R.string.retry : people.isEmpty() ? R.string.add : cc.jaxy.oos.common.R.string.keypad_options,
-                    failed && !loaded ? this::reload : people.isEmpty() ? this::create : this::options,
-                    R.string.view, shown.isEmpty() ? null : () -> detail(current()),
+            softKeys(failed && !loaded ? R.string.retry : cc.jaxy.oos.common.R.string.keypad_options,
+                    failed && !loaded ? this::reload : this::options,
+                    people.isEmpty() ? R.string.add : R.string.view,
+                    loaded && people.isEmpty() ? this::create : shown.isEmpty() ? null : () -> select(current()),
                     query.isEmpty() ? cc.jaxy.oos.common.R.string.keypad_back : R.string.clear, this::onBackPressed);
         }
     }
@@ -188,30 +215,99 @@ public final class MainActivity extends KeyActivity {
                         android.net.Uri.fromParts("smsto", num, null))));
             }
             labels.add(getText(R.string.edit));
-            actions.add(() -> {
-                if (!allowed(WRITE)) requestPermissions(new String[]{WRITE}, 2);
-                else open(new Intent(this, EditorActivity.class).setData(target.lookup));
-            });
+            actions.add(() -> openEditor(target.lookup));
         }
         labels.add(getText(R.string.create));
         actions.add(this::create);
+        if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) {
+            labels.add(getText(R.string.import_sim));
+            actions.add(this::chooseSimImport);
+        }
+        if (!people.isEmpty()) {
+            labels.add(getText(R.string.export_all));
+            actions.add(() -> open(new Intent(this, ExportActivity.class)));
+        }
         labels.add(getText(R.string.search));
         actions.add(this::beginSearch);
         options(cc.jaxy.oos.common.R.string.keypad_options,
                 labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
     }
 
-    private void create() {
+    private void create() { openEditor(null); }
+
+    private void chooseSimImport() {
+        if (importing) return;
+        if (!allowed(Manifest.permission.READ_PHONE_STATE, READ, WRITE)) {
+            requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE, READ, WRITE}, 3);
+            return;
+        }
+        work(() -> {
+            SubscriptionManager manager = getSystemService(SubscriptionManager.class);
+            return manager == null ? null : manager.getActiveSubscriptionInfoList();
+        }, sims -> {
+            if (sims == null || sims.isEmpty()) { notice(R.string.no_sim); return; }
+            CharSequence[] labels = new CharSequence[sims.size()];
+            Runnable[] commands = new Runnable[sims.size()];
+            for (int i = 0; i < sims.size(); i++) {
+                SubscriptionInfo sim = sims.get(i);
+                String label = getString(R.string.sim_label, sim.getSimSlotIndex() + 1, sim.getDisplayName());
+                labels[i] = label;
+                commands[i] = () -> confirm(getText(R.string.import_sim), getString(R.string.import_sim_confirm, label),
+                        getText(R.string.import_sim), () -> importSim(sim.getSubscriptionId()),
+                        getText(cc.jaxy.oos.common.R.string.keypad_cancel), false);
+            }
+            options(R.string.import_sim, labels, commands);
+        }, () -> notice(R.string.unavailable));
+    }
+
+    private void importSim(int subscriptionId) {
+        if (importing) return;
+        importing = true;
+        work(() -> store.importSim(subscriptionId), count -> {
+            importing = false;
+            android.widget.Toast.makeText(this, getString(R.string.import_sim_result, count),
+                    android.widget.Toast.LENGTH_SHORT).show();
+            reload();
+        }, () -> {
+            importing = false;
+            notice(R.string.import_sim_failed);
+        });
+    }
+
+    private void openEditor(Uri lookup) {
         if (!allowed(WRITE)) {
+            pendingEditLookup = lookup;
             requestPermissions(new String[]{WRITE}, 2);
             return;
         }
-        open(new Intent(this, EditorActivity.class));
+        open(new Intent(this, EditorActivity.class).setData(lookup));
     }
 
     private void detail(Contact contact) {
         selection = contact.id;
         open(new Intent(this, DetailsActivity.class).setData(contact.lookup));
+    }
+
+    private void select(Contact contact) {
+        if (!pickNumber) {
+            detail(contact);
+        } else if (contact.numbers.size() == 1) {
+            returnNumber(contact.numbers.get(0));
+        } else if (!contact.numbers.isEmpty()) {
+            List<CharSequence> labels = new ArrayList<>();
+            List<Runnable> commands = new ArrayList<>();
+            for (ContactStore.Number number : contact.numbers) {
+                labels.add(number.value + " · " + Phone.getTypeLabel(getResources(), number.type, number.label));
+                commands.add(() -> returnNumber(number));
+            }
+            options(contact.name, labels.toArray(new CharSequence[0]), commands.toArray(new Runnable[0]));
+        }
+    }
+
+    private void returnNumber(ContactStore.Number number) {
+        Uri item = ContentUris.withAppendedId(Phone.CONTENT_URI, number.id);
+        setResult(RESULT_OK, new Intent().setData(item).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        finish();
     }
 
     private void beginSearch() {
@@ -242,6 +338,10 @@ public final class MainActivity extends KeyActivity {
             return true;
         }
         if (!editing && allowed(READ)) {
+            if (!pickNumber && loaded && people.isEmpty() && key == KeyEvent.KEYCODE_DPAD_CENTER) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) create();
+                return true;
+            }
             if (key >= KeyEvent.KEYCODE_0 && key <= KeyEvent.KEYCODE_9) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                     String digits = numericQuery ? query : "";
@@ -261,7 +361,8 @@ public final class MainActivity extends KeyActivity {
             if (key == KeyEvent.KEYCODE_CALL && !shown.isEmpty()) {
                 if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
                     Contact contact = current();
-                    if (contact.numbers.size() == 1) open(DetailsActivity.dial(contact.numbers.get(0).value));
+                    if (pickNumber) select(contact);
+                    else if (contact.numbers.size() == 1) open(DetailsActivity.dial(contact.numbers.get(0).value));
                     else detail(contact);
                 }
                 return true;

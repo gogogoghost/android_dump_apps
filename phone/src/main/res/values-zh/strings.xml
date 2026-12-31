@@ -10,6 +10,14 @@
     <string name="on_hold">通话保持</string>
     <string name="ending">正在挂断…</string>
     <string name="in_call">通话中</string>
+    <string name="choose_sim">选择通话 SIM 卡</string>
+    <string name="sim_label">SIM 卡 %1$d</string>
+    <string name="call_ended">通话已结束</string>
+    <string name="call_options_hint">→ 通话选项</string>
+    <string name="hold_call">保持通话</string>
+    <string name="resume_call">恢复通话</string>
+    <string name="view_call">查看 %1$s 的通话</string>
+    <string name="merge_call">合并与 %1$s 的通话</string>
     <string name="answer">接听</string>
     <string name="decline">拒接</string>
     <string name="silence">静音</string>

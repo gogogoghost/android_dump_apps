@@ -1,9 +1,13 @@
 package cc.jaxy.oos.browser;
 
+import android.Manifest;
+import android.app.DownloadManager;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.view.KeyEvent;
@@ -11,6 +15,8 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -21,14 +27,14 @@ import android.widget.BaseAdapter;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import cc.jaxy.oos.browser.databinding.BrowserActivityBinding;
 import cc.jaxy.oos.common.KeyActivity;
 import cc.jaxy.oos.common.KeyNavigation;
@@ -37,6 +43,8 @@ public final class MainActivity extends KeyActivity {
     private static final int MODE_HOME = 0;
     private static final int MODE_WEB = 1;
     private static final int MODE_READER = 2;
+    private static final int SELECT_FILE = 41;
+    private static final int DOWNLOAD_PERMISSION = 42;
 
     private final ExecutorService readerExec = Executors.newSingleThreadExecutor();
     private BrowserActivityBinding binding;
@@ -49,6 +57,10 @@ public final class MainActivity extends KeyActivity {
     private boolean cursorMode = true;
     private boolean htmlInputFocused;
     private boolean pageLoading;
+    private int readerGeneration;
+    private Future<?> readerRequest;
+    private ValueCallback<Uri[]> fileSelection;
+    private Runnable pendingDownload;
     private String currentUrl = "";
     private String currentTitle = "";
     private List<BookmarkStore.Entry> readerLinks = Collections.emptyList();
@@ -133,9 +145,28 @@ public final class MainActivity extends KeyActivity {
     }
 
     @Override protected void onDestroy() {
+        cancelReaderRequest();
         readerExec.shutdownNow();
+        finishFileSelection(null);
         destroyWebView();
         super.onDestroy();
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == SELECT_FILE) {
+            finishFileSelection(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == DOWNLOAD_PERMISSION && pendingDownload != null) {
+            Runnable download = pendingDownload;
+            pendingDownload = null;
+            if (allowed(Manifest.permission.WRITE_EXTERNAL_STORAGE)) download.run();
+            else notice(R.string.download_failed);
+        }
     }
 
     private void reloadHomeBookmarks() {
@@ -145,6 +176,11 @@ public final class MainActivity extends KeyActivity {
 
     private void showHome() {
         viewMode = MODE_HOME;
+        cancelReaderRequest();
+        if (webView != null) {
+            webView.stopLoading();
+            webView.onPause();
+        }
         htmlInputFocused = false;
         pageLoading = false;
         binding.progress.setVisibility(View.INVISIBLE);
@@ -194,6 +230,7 @@ public final class MainActivity extends KeyActivity {
                 }
 
                 @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                    if (viewMode != MODE_WEB) return;
                     pageLoading = true;
                     htmlInputFocused = false;
                     currentUrl = url;
@@ -203,6 +240,7 @@ public final class MainActivity extends KeyActivity {
                 }
 
                 @Override public void onPageFinished(WebView view, String url) {
+                    if (viewMode != MODE_WEB) return;
                     pageLoading = false;
                     currentUrl = url;
                     String t = view.getTitle();
@@ -214,6 +252,22 @@ public final class MainActivity extends KeyActivity {
             });
 
             webView.setWebChromeClient(new WebChromeClient() {
+                @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                        FileChooserParams params) {
+                    finishFileSelection(null);
+                    fileSelection = callback;
+                    try {
+                        Intent choose = params.createIntent();
+                        Intent keypadFiles = new Intent(choose).setPackage("cc.jaxy.oos.files");
+                        startActivityForResult(keypadFiles.resolveActivity(getPackageManager()) != null
+                                ? keypadFiles : choose, SELECT_FILE);
+                    } catch (ActivityNotFoundException | SecurityException exception) {
+                        finishFileSelection(null);
+                        notice(cc.jaxy.oos.common.R.string.keypad_unavailable);
+                    }
+                    return true;
+                }
+
                 @Override public void onProgressChanged(WebView view, int newProgress) {
                     if (viewMode != MODE_WEB) return;
                     binding.progress.setProgress(newProgress);
@@ -227,6 +281,8 @@ public final class MainActivity extends KeyActivity {
                     }
                 }
             });
+            webView.setDownloadListener((url, agent, disposition, type, size) ->
+                    confirmDownload(url, agent, disposition, type));
 
             binding.webContainer.removeAllViews();
             binding.webContainer.addView(webView);
@@ -235,6 +291,55 @@ public final class MainActivity extends KeyActivity {
             webView = null;
             notice(R.string.toast_no_webview);
             return false;
+        }
+    }
+
+    private void finishFileSelection(Uri[] result) {
+        ValueCallback<Uri[]> callback = fileSelection;
+        fileSelection = null;
+        if (callback != null) callback.onReceiveValue(result);
+    }
+
+    private void confirmDownload(String url, String agent, String disposition, String mimeType) {
+        Uri uri = Uri.parse(url);
+        if (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme())) {
+            notice(R.string.download_failed);
+            return;
+        }
+        String fileName = URLUtil.guessFileName(url, disposition, mimeType).replace('/', '_').replace('\\', '_');
+        if (fileName.equals(".") || fileName.equals("..")) fileName = "download";
+        String name = fileName;
+        confirm(getText(R.string.download), name, getText(R.string.download), () -> {
+            DownloadManager.Request request = new DownloadManager.Request(uri).setTitle(name)
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            if (mimeType != null && !mimeType.isEmpty()) request.setMimeType(mimeType);
+            if (agent != null) request.addRequestHeader("User-Agent", agent);
+            String cookies = CookieManager.getInstance().getCookie(url);
+            if (cookies != null) request.addRequestHeader("Cookie", cookies);
+            Runnable download = () -> enqueueDownload(request, name);
+            if (allowed(Manifest.permission.WRITE_EXTERNAL_STORAGE)) download.run();
+            else {
+                pendingDownload = download;
+                requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, DOWNLOAD_PERMISSION);
+            }
+        }, getText(cc.jaxy.oos.common.R.string.keypad_cancel), false);
+    }
+
+    private void enqueueDownload(DownloadManager.Request request, String name) {
+        try {
+            File directory = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            if (new File(directory, name).exists()) {
+                int extension = name.lastIndexOf('.');
+                String base = extension > 0 ? name.substring(0, extension) : name;
+                String suffix = extension > 0 ? name.substring(extension) : "";
+                name = base + "-" + System.currentTimeMillis() + suffix;
+            }
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+            request.allowScanningByMediaScanner();
+            getSystemService(DownloadManager.class).enqueue(request);
+            notice(R.string.download_started);
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException exception) {
+            notice(R.string.download_failed);
         }
     }
 
@@ -286,8 +391,7 @@ public final class MainActivity extends KeyActivity {
         if (!s.contains(" ") && s.contains(".") && !s.startsWith(".")) {
             return "https://" + s;
         }
-        String enc = URLEncoder.encode(s, StandardCharsets.UTF_8);
-        return "https://www.google.com/search?q=" + enc;
+        return Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q", s).build().toString();
     }
 
     private void openUrl(String url, boolean readerMode) {
@@ -299,6 +403,7 @@ public final class MainActivity extends KeyActivity {
             return;
         }
         viewMode = MODE_WEB;
+        cancelReaderRequest();
         htmlInputFocused = false;
         binding.homeView.setVisibility(View.GONE);
         binding.readerScroll.setVisibility(View.GONE);
@@ -306,13 +411,23 @@ public final class MainActivity extends KeyActivity {
         binding.cursorOverlay.setVisibility(cursorMode ? View.VISIBLE : View.GONE);
         binding.cursorOverlay.center();
         updateModeBadges();
+        webView.onResume();
         webView.requestFocus();
         webView.loadUrl(url);
     }
 
     private void loadReaderUrl(String url, boolean pushStack) {
+        cancelReaderRequest();
+        int generation = readerGeneration;
         viewMode = MODE_READER;
+        currentUrl = url;
+        currentTitle = shortHost(url);
         htmlInputFocused = false;
+        pageLoading = true;
+        if (webView != null) {
+            webView.stopLoading();
+            webView.onPause();
+        }
         if (pushStack && (readerStack.isEmpty() || !readerStack.get(readerStack.size() - 1).equals(url))) {
             readerStack.add(url);
         }
@@ -328,11 +443,12 @@ public final class MainActivity extends KeyActivity {
         readerLinks = Collections.emptyList();
         updateModeBadges();
 
-        readerExec.execute(() -> {
+        readerRequest = readerExec.submit(() -> {
             try {
                 ReaderParser.Page page = ReaderParser.fetch(url);
                 runOnUiThread(() -> {
-                    if (viewMode != MODE_READER) return;
+                    if (generation != readerGeneration || isFinishing()) return;
+                    pageLoading = false;
                     currentUrl = page.finalUrl;
                     currentTitle = page.title;
                     readerLinks = page.links;
@@ -345,13 +461,20 @@ public final class MainActivity extends KeyActivity {
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    if (viewMode != MODE_READER) return;
+                    if (generation != readerGeneration || isFinishing()) return;
+                    pageLoading = false;
                     binding.progress.setVisibility(View.INVISIBLE);
                     binding.readerBody.setText(getString(R.string.reader_failed,
                             e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
                 });
             }
         });
+    }
+
+    private void cancelReaderRequest() {
+        readerGeneration++;
+        if (readerRequest != null) readerRequest.cancel(true);
+        readerRequest = null;
     }
 
     private void updateModeBadges() {
@@ -496,18 +619,19 @@ public final class MainActivity extends KeyActivity {
             return super.dispatchKeyEvent(event);
         }
 
-        // When typing inside an HTML <input>/<textarea>, let KeypadIME own all text keys
-        if (viewMode == MODE_WEB && htmlInputFocused) {
-            if (key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_DPAD_CENTER) {
-                if (action == KeyEvent.ACTION_UP) webView.postDelayed(this::probeHtmlInputFocus, 200);
-            }
-            return super.dispatchKeyEvent(event);
-        }
-
         // Back / Right softkey
         if (key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_F2 || key == KeyEvent.KEYCODE_SOFT_RIGHT) {
             if (action == KeyEvent.ACTION_UP && !event.isCanceled()) handleBackAction();
             return true;
+        }
+
+        // While editing a page, leave text keys to the input method.
+        if (viewMode == MODE_WEB && htmlInputFocused) {
+            if ((key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_DPAD_CENTER)
+                    && action == KeyEvent.ACTION_UP && webView != null) {
+                webView.postDelayed(this::probeHtmlInputFocus, 200);
+            }
+            return super.dispatchKeyEvent(event);
         }
 
         // # opens Options in WebView / Reader modes
@@ -655,10 +779,17 @@ public final class MainActivity extends KeyActivity {
 
             labels.add(getString(pageLoading ? R.string.opt_stop : R.string.opt_reload));
             actions.add(() -> {
-                if (viewMode == MODE_READER) loadReaderUrl(currentUrl, false);
-                else if (webView != null) {
-                    if (pageLoading) webView.stopLoading();
-                    else webView.reload();
+                if (pageLoading) {
+                    if (viewMode == MODE_READER) {
+                        cancelReaderRequest();
+                        binding.readerBody.setText(R.string.loading_stopped);
+                    } else if (webView != null) webView.stopLoading();
+                    pageLoading = false;
+                    binding.progress.setVisibility(View.INVISIBLE);
+                } else if (viewMode == MODE_READER) {
+                    loadReaderUrl(currentUrl, false);
+                } else if (webView != null) {
+                    webView.reload();
                 }
             });
 

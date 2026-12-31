@@ -39,4 +39,8 @@
     <string name="section_bookmarks">Bookmarks</string>
     <string name="section_history">Recent history</string>
     <string name="delete_bookmark">Delete bookmark</string>
+    <string name="download">Download</string>
+    <string name="download_started">Downloading to Downloads</string>
+    <string name="download_failed">Could not download this file</string>
+    <string name="loading_stopped">Loading stopped</string>
 </resources>

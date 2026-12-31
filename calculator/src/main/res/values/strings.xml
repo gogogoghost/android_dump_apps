@@ -17,4 +17,8 @@
     <string name="op_percent">Percent (%)</string>
     <string name="history">History</string>
     <string name="no_history">No history yet</string>
+    <string name="copy_value">Copy number</string>
+    <string name="copied">Number copied</string>
+    <string name="key_help">Key shortcuts</string>
+    <string name="key_help_text">↑ Add · ↓ Subtract\n← Multiply · → Divide\nCenter: Equals\n* Decimal point · # Sign</string>
 </resources>

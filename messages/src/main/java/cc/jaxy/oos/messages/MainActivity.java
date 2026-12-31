@@ -8,16 +8,19 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
+import android.database.ContentObserver;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Telephony;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
 import android.widget.AbsListView;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import cc.jaxy.oos.common.ContactCache;
 import cc.jaxy.oos.common.MenuActivity;
@@ -62,19 +65,23 @@ public final class MainActivity extends MenuActivity {
     }
 
     private final List<SmsRecord> loadedRecords = new ArrayList<>();
-    private boolean hasDraftRow;
-    private String lastDraftSignature = "";
+    private List<MessageDrafts.Draft> drafts = Collections.emptyList();
     private boolean hasMore;
     private boolean loadingPage;
     private boolean loadedOnce;
     private boolean dirty = true;
     private boolean receiverRegistered;
+    private boolean observerRegistered;
     private int loadGeneration;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable reload = () -> { if (!isFinishing()) reloadFromStart(); };
+    private final ContentObserver smsObserver = new ContentObserver(main) {
+        @Override public void onChange(boolean selfChange) { scheduleRefresh(); }
+    };
 
     private final BroadcastReceiver smsUpdated = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            dirty = true;
-            if (!isFinishing()) reloadFromStart();
+            scheduleRefresh();
         }
     };
 
@@ -100,11 +107,28 @@ public final class MainActivity extends MenuActivity {
     }
 
     private void handleSendTo(Intent intent) {
-        if (Intent.ACTION_SENDTO.equals(intent.getAction()) && intent.getData() != null) {
-            startActivityForResult(new Intent(this, ComposeActivity.class)
-                    .putExtra("address", intent.getData().getSchemeSpecificPart())
-                    .putExtra("body", intent.getStringExtra("sms_body")), REQ_COMPOSE);
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            CharSequence shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            if (!TextUtils.isEmpty(shared)) {
+                compose(MessageDrafts.fromText(this, shared.toString()));
+            }
+            return;
         }
+        Uri target = intent.getData();
+        if (!Intent.ACTION_SENDTO.equals(intent.getAction()) || target == null) return;
+        if ("mms".equals(target.getScheme()) || "mmsto".equals(target.getScheme())) {
+            notice(R.string.mms_not_supported);
+            return;
+        }
+        String encoded = target.getEncodedSchemeSpecificPart();
+        int query = encoded == null ? -1 : encoded.indexOf('?');
+        String address = encoded == null ? "" : Uri.decode(query < 0 ? encoded : encoded.substring(0, query));
+        String body = intent.getStringExtra("sms_body");
+        if (body == null && query >= 0) {
+            body = Uri.parse("content://sms/compose" + encoded.substring(query)).getQueryParameter("body");
+        }
+        startActivityForResult(new Intent(this, ComposeActivity.class)
+                .putExtra("address", address).putExtra("body", body), REQ_COMPOSE);
     }
 
     @Override protected void onStart() {
@@ -113,22 +137,40 @@ public final class MainActivity extends MenuActivity {
             registerReceiver(smsUpdated, new IntentFilter(SmsEvents.UPDATED));
             receiverRegistered = true;
         }
+        observeMessages();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        String sig = currentDraftSignature();
-        if (!loadedOnce || dirty || !sig.equals(lastDraftSignature)) {
+        if (!loadedOnce || dirty) {
             reloadFromStart();
         }
     }
 
     @Override protected void onStop() {
+        main.removeCallbacks(reload);
+        dirty = true;
+        if (observerRegistered) {
+            getContentResolver().unregisterContentObserver(smsObserver);
+            observerRegistered = false;
+        }
         if (receiverRegistered) {
             unregisterReceiver(smsUpdated);
             receiverRegistered = false;
         }
         super.onStop();
+    }
+
+    private void observeMessages() {
+        if (observerRegistered || !allowed(Manifest.permission.READ_SMS)) return;
+        getContentResolver().registerContentObserver(Telephony.Sms.CONTENT_URI, true, smsObserver);
+        observerRegistered = true;
+    }
+
+    private void scheduleRefresh() {
+        dirty = true;
+        main.removeCallbacks(reload);
+        if (receiverRegistered) main.postDelayed(reload, 150);
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -138,13 +180,14 @@ public final class MainActivity extends MenuActivity {
             if (deletedId >= 0) {
                 removeRecordInPlace(deletedId);
             }
-        } else if (requestCode == REQ_COMPOSE && resultCode == RESULT_OK) {
+        } else if (requestCode == REQ_COMPOSE) {
             dirty = true;
         }
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(request, permissions, grants);
+        observeMessages();
         dirty = true;
         reloadFromStart();
     }
@@ -156,49 +199,47 @@ public final class MainActivity extends MenuActivity {
     }
 
     private void compose() {
-        startActivityForResult(new Intent(this, ComposeActivity.class), REQ_COMPOSE);
+        compose(MessageDrafts.GENERAL);
     }
 
-    private String currentDraftSignature() {
-        SharedPreferences drafts = ComposeActivity.drafts(this);
-        String text = drafts.getString("draft", "");
-        String recipient = drafts.getString("address", "");
-        return recipient + "\u0000" + text;
+    private void compose(String draftKey) {
+        startActivityForResult(new Intent(this, ComposeActivity.class)
+                .putExtra(MessageDrafts.EXTRA_KEY, draftKey), REQ_COMPOSE);
     }
 
-    private Item buildDraftItem() {
-        SharedPreferences drafts = ComposeActivity.drafts(this);
-        String text = drafts.getString("draft", "");
-        String recipient = drafts.getString("address", "");
-        if (TextUtils.isEmpty(text) && TextUtils.isEmpty(recipient)) return null;
-        return new Item(EDIT, getText(R.string.draft),
-                TextUtils.isEmpty(text) ? recipient : text, true, this::compose);
+    private List<Item> buildDraftItems(List<MessageDrafts.Draft> currentDrafts) {
+        List<Item> items = new ArrayList<>(currentDrafts.size());
+        for (MessageDrafts.Draft draft : currentDrafts) {
+            CharSequence title = draft.address.isEmpty() ? getText(R.string.draft)
+                    : getString(R.string.draft_for, draft.address);
+            items.add(new Item(EDIT, title, draft.text, true, () -> compose(draft.key)));
+        }
+        return items;
     }
 
     private void reloadFromStart() {
+        SmsRecord selected = selectedRecord();
+        int limit = Math.max(PAGE_SIZE, selected == null ? 0 : loadedRecords.indexOf(selected) + 1);
         final int gen = ++loadGeneration;
         dirty = false;
         loadingPage = false;
-        lastDraftSignature = currentDraftSignature();
-        Item draftItem = buildDraftItem();
-        hasDraftRow = draftItem != null;
+        List<MessageDrafts.Draft> newDrafts = MessageDrafts.list(this);
         menu(OPTIONS, this::inboxOptions, this::finish);
 
         if (!getPackageManager().hasSystemFeature("android.hardware.telephony")) {
             loadedRecords.clear();
             hasMore = false;
             loadedOnce = true;
-            List<Item> items = new ArrayList<>();
-            if (draftItem != null) items.add(draftItem);
-            show(items, R.string.no_service);
+            drafts = newDrafts;
+            show(buildDraftItems(drafts), R.string.no_service);
             return;
         }
         if (!allowed(Manifest.permission.READ_SMS)) {
             loadedRecords.clear();
             hasMore = false;
             loadedOnce = true;
-            List<Item> items = new ArrayList<>();
-            if (draftItem != null) items.add(draftItem);
+            drafts = newDrafts;
+            List<Item> items = buildDraftItems(drafts);
             items.add(item(MESSAGE, cc.jaxy.oos.common.R.string.keypad_permission,
                     () -> ask(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)));
             show(items, R.string.empty);
@@ -206,7 +247,7 @@ public final class MainActivity extends MenuActivity {
         }
 
         loadingPage = true;
-        work(() -> queryPage(0, 0), page -> {
+        work(() -> queryPage(0, 0, limit), page -> {
             if (gen != loadGeneration) return;
             loadingPage = false;
             loadedOnce = true;
@@ -214,8 +255,8 @@ public final class MainActivity extends MenuActivity {
             loadedRecords.addAll(page.records);
             hasMore = page.hasMore;
 
-            List<Item> items = new ArrayList<>(loadedRecords.size() + 2);
-            if (draftItem != null) items.add(draftItem);
+            drafts = newDrafts;
+            List<Item> items = buildDraftItems(drafts);
             for (SmsRecord rec : loadedRecords) {
                 items.add(buildMessageItem(rec));
             }
@@ -223,12 +264,22 @@ public final class MainActivity extends MenuActivity {
                 items.add(buildLoadMoreItem());
             }
             show(items, R.string.empty);
+            if (selected != null && selectedPosition() < itemCount()) {
+                for (int i = 0; i < loadedRecords.size(); i++) {
+                    if (loadedRecords.get(i).id == selected.id) {
+                        int pos = drafts.size() + i;
+                        if (selectedPosition() != pos) listView().setSelection(pos);
+                        break;
+                    }
+                }
+            }
         }, () -> {
             if (gen != loadGeneration) return;
             loadingPage = false;
-            List<Item> items = new ArrayList<>();
-            if (draftItem != null) items.add(draftItem);
-            show(items, cc.jaxy.oos.common.R.string.keypad_error);
+            loadedRecords.clear();
+            hasMore = false;
+            drafts = newDrafts;
+            show(buildDraftItems(drafts), cc.jaxy.oos.common.R.string.keypad_error);
         });
     }
 
@@ -240,7 +291,7 @@ public final class MainActivity extends MenuActivity {
         final long beforeDate = last.date;
         final long beforeId = last.id;
 
-        work(() -> queryPage(beforeDate, beforeId), page -> {
+        work(() -> queryPage(beforeDate, beforeId, PAGE_SIZE), page -> {
             if (gen != loadGeneration) return;
             loadingPage = false;
             hasMore = page.hasMore;
@@ -258,8 +309,8 @@ public final class MainActivity extends MenuActivity {
         });
     }
 
-    private PageResult queryPage(long beforeDate, long beforeId) {
-        List<SmsRecord> list = new ArrayList<>(PAGE_SIZE);
+    private PageResult queryPage(long beforeDate, long beforeId, int pageSize) {
+        List<SmsRecord> list = new ArrayList<>(pageSize);
         boolean canLookup = allowed(Manifest.permission.READ_CONTACTS);
         String[] columns = {Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY,
                 Telephony.Sms.DATE, Telephony.Sms.READ, Telephony.Sms.TYPE};
@@ -272,10 +323,10 @@ public final class MainActivity extends MenuActivity {
         }
 
         boolean more = false;
-        try (Cursor cursor = querySmsCursor(columns, selection, args, PAGE_SIZE + 1)) {
+        try (Cursor cursor = querySmsCursor(columns, selection, args, pageSize + 1)) {
             if (cursor != null) {
                 while (cursor.moveToNext()) {
-                    if (list.size() >= PAGE_SIZE) {
+                    if (list.size() >= pageSize) {
                         more = true;
                         break;
                     }
@@ -327,7 +378,14 @@ public final class MainActivity extends MenuActivity {
         CharSequence time = DateUtils.formatDateTime(this, rec.date,
                 DateUtils.isToday(rec.date) ? DateUtils.FORMAT_SHOW_TIME
                         : DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_MONTH);
-        String prefix = rec.type == Telephony.Sms.MESSAGE_TYPE_SENT ? "↗ " : "";
+        String prefix;
+        switch (rec.type) {
+            case Telephony.Sms.MESSAGE_TYPE_FAILED: prefix = getString(R.string.send_failed) + " · "; break;
+            case Telephony.Sms.MESSAGE_TYPE_OUTBOX:
+            case Telephony.Sms.MESSAGE_TYPE_QUEUED: prefix = getString(R.string.sending) + " · "; break;
+            case Telephony.Sms.MESSAGE_TYPE_SENT: prefix = "↗ "; break;
+            default: prefix = ""; break;
+        }
         String summary = time + " · " + prefix + rec.body;
         return new Item(MESSAGE, title, summary, rec.unread, () -> openMessage(rec));
     }
@@ -339,12 +397,12 @@ public final class MainActivity extends MenuActivity {
     private int adapterIndexForRecord(SmsRecord rec) {
         int recIdx = loadedRecords.indexOf(rec);
         if (recIdx < 0) return -1;
-        return (hasDraftRow ? 1 : 0) + recIdx;
+        return drafts.size() + recIdx;
     }
 
     private SmsRecord selectedRecord() {
         int pos = selectedPosition();
-        int recIdx = pos - (hasDraftRow ? 1 : 0);
+        int recIdx = pos - drafts.size();
         if (recIdx < 0 || recIdx >= loadedRecords.size()) return null;
         return loadedRecords.get(recIdx);
     }
@@ -364,6 +422,7 @@ public final class MainActivity extends MenuActivity {
                 .putExtra("display_sender", rec.displaySender)
                 .putExtra("body", rec.body)
                 .putExtra("date", rec.date)
+                .putExtra("type", rec.type)
                 .putExtra("already_marked_read", true), REQ_READ);
     }
 
@@ -389,21 +448,22 @@ public final class MainActivity extends MenuActivity {
         for (int i = 0; i < loadedRecords.size(); i++) {
             if (loadedRecords.get(i).id == id) {
                 loadedRecords.remove(i);
-                removeItem((hasDraftRow ? 1 : 0) + i);
+                removeItem(drafts.size() + i);
                 return;
             }
         }
     }
 
     private void deleteRecord(SmsRecord rec) {
-        removeRecordInPlace(rec.id);
-        runBackground(() -> {
-            try {
-                getContentResolver().delete(
-                        Uri.withAppendedPath(Telephony.Sms.CONTENT_URI, Long.toString(rec.id)), null, null);
-            } catch (RuntimeException ignored) { }
-        });
-        notice(R.string.deleted);
+        work(() -> getContentResolver().delete(
+                Uri.withAppendedPath(Telephony.Sms.CONTENT_URI, Long.toString(rec.id)), null, null), count -> {
+            if (count > 0) {
+                removeRecordInPlace(rec.id);
+                notice(R.string.deleted);
+            } else {
+                notice(cc.jaxy.oos.common.R.string.keypad_unavailable);
+            }
+        }, () -> notice(cc.jaxy.oos.common.R.string.keypad_unavailable));
     }
 
     private void markAllRead() {
@@ -412,7 +472,7 @@ public final class MainActivity extends MenuActivity {
             SmsRecord rec = loadedRecords.get(i);
             if (rec.unread) {
                 rec.unread = false;
-                replaceItem((hasDraftRow ? 1 : 0) + i, buildMessageItem(rec));
+                replaceItem(drafts.size() + i, buildMessageItem(rec));
                 any = true;
             }
         }
@@ -459,13 +519,15 @@ public final class MainActivity extends MenuActivity {
         labels.add(getText(R.string.new_message));
         actions.add(this::compose);
 
-        if (hasDraftRow) {
+        int position = selectedPosition();
+        if (position >= 0 && position < drafts.size()) {
+            MessageDrafts.Draft draft = drafts.get(position);
             labels.add(getText(R.string.resume_draft));
-            actions.add(this::compose);
+            actions.add(() -> compose(draft.key));
             labels.add(getText(R.string.discard_draft));
             actions.add(() -> confirm(getText(R.string.discard_draft), getText(R.string.discard_draft),
                     getText(R.string.discard), () -> {
-                        ComposeActivity.drafts(this).edit().remove("draft").remove("address").apply();
+                        MessageDrafts.remove(this, draft.key);
                         dirty = true;
                         reloadFromStart();
                     }, getText(cc.jaxy.oos.common.R.string.keypad_cancel), true));

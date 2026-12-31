@@ -1,4 +1,5 @@
 <resources>
+    <string name="loading_apps">正在加载…</string>
     <string name="app_name">待机</string>
     <string name="menu">菜单</string>
     <string name="open">打开</string>

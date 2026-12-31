@@ -17,4 +17,8 @@
     <string name="op_percent">百分比 (%)</string>
     <string name="history">计算历史</string>
     <string name="no_history">暂无历史记录</string>
+    <string name="copy_value">复制数值</string>
+    <string name="copied">已复制数值</string>
+    <string name="key_help">快捷键</string>
+    <string name="key_help_text">↑ 加 · ↓ 减\n← 乘 · → 除\n确认键：等于\n* 小数点 · # 正负号</string>
 </resources>

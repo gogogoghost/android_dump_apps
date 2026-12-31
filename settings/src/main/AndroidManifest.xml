@@ -19,8 +19,12 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.MODIFY_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_KEYGUARD_SECURE_STORAGE" />
     <uses-permission android:name="android.permission.BLUETOOTH" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <uses-permission android:name="android.permission.BLUETOOTH_PRIVILEGED" />
     <uses-permission android:name="android.permission.MANAGE_USB" />
     <uses-permission android:name="cc.jaxy.oos.permission.MANAGE_PUSH" />
     <application android:icon="@android:drawable/ic_menu_preferences" android:allowBackup="false"
@@ -50,6 +54,7 @@
                 <action android:name="android.settings.BLUETOOTH_SETTINGS" />
                 <action android:name="android.settings.WIRELESS_SETTINGS" />
                 <action android:name="android.settings.AIRPLANE_MODE_SETTINGS" />
+                <action android:name="android.settings.NETWORK_OPERATOR_SETTINGS" />
                 <action android:name="android.settings.DISPLAY_SETTINGS" />
                 <action android:name="android.settings.SOUND_SETTINGS" />
                 <action android:name="android.settings.DATE_SETTINGS" />
@@ -80,5 +85,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <activity android:name=".BluetoothPairingActivity" android:exported="false"
+            android:excludeFromRecents="true" />
+        <activity android:name=".ScreenLockActivity" android:exported="false" />
+        <receiver android:name=".BluetoothPairingActivity$RequestReceiver" android:exported="true"
+            android:permission="android.permission.BLUETOOTH_PRIVILEGED">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.PAIRING_REQUEST" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

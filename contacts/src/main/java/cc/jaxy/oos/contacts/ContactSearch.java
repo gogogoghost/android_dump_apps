@@ -36,6 +36,7 @@ final class ContactSearch {
                 }
             }
             contact.initials = initials.toString();
+            contact.keypadInitials = PhoneNumberUtils.convertKeypadLettersToDigits(contact.initials);
         }
     }
 
@@ -48,12 +49,12 @@ final class ContactSearch {
         if (!numeric) {
             if (contact.searchName.contains(query) || contact.initials.startsWith(query)) return true;
         } else if (contact.keypadName.startsWith(query) || contact.keypadName.contains(" " + query)
-                || PhoneNumberUtils.convertKeypadLettersToDigits(contact.initials).startsWith(query)) {
+                || contact.keypadInitials.startsWith(query)) {
             return true;
         }
         if (digits.isEmpty()) return false;
         for (ContactStore.Number number : contact.numbers) {
-            if (PhoneNumberUtils.normalizeNumber(number.value).contains(digits)) return true;
+            if (number.normalized.contains(digits)) return true;
         }
         return false;
     }

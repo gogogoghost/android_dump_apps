@@ -17,6 +17,14 @@
     <string name="paused">已暂停</string>
     <string name="presets">预设</string>
     <string name="invalid_time">请输入有效的四位时间（时分）</string>
-    <string name="custom_timer">自定义分钟</string>
-    <string name="custom_minutes_hint">分钟数（1–999）</string>
+    <string name="custom_timer">自定义时长</string>
+    <string name="custom_duration_hint">时分秒，如 130 表示 1 分 30 秒</string>
+    <string name="invalid_duration">时长范围为 1 秒至 99 小时 59 分 59 秒</string>
+    <string name="timer_finished">倒计时结束</string>
+    <string name="alarm_ringing">闹钟响铃</string>
+    <string name="snooze">5 分钟后再响</string>
+    <string name="dismiss">停止</string>
+    <string name="edit_alarm">编辑闹钟</string>
+    <string name="manage_alarms">闹钟列表</string>
+    <string name="next_alarm_count">%1$s · %2$d 个闹钟</string>
 </resources>

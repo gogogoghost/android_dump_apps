@@ -2,6 +2,7 @@ package cc.jaxy.oos.files;
 
 import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
@@ -20,10 +21,13 @@ import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import cc.jaxy.oos.common.KeyActivity;
 import cc.jaxy.oos.common.KeyNavigation;
 import cc.jaxy.oos.files.databinding.FileRowBinding;
@@ -53,8 +57,15 @@ public final class MainActivity extends KeyActivity {
     private File internalRoot;
     private File rootDir;
     private File currentDir;
+    private File listedDir;
+    private final Map<File, Bundle> directoryPositions = new HashMap<>();
+    private volatile int directoryRequest;
+    private volatile int imageRequest;
+    private boolean loadingDirectory;
+    private File restoreSelection;
     private File clipboardFile;
     private boolean clipboardMove;
+    private boolean pasting;
     private int sortMode = SORT_NAME;
     private int mode = MODE_BROWSE;
     private final List<String> mimeFilters = new ArrayList<>();
@@ -80,6 +91,8 @@ public final class MainActivity extends KeyActivity {
             }
             sortMode = state.getInt("sort", SORT_NAME);
             showAllInPicker = state.getBoolean("showAll", false);
+            Bundle position = state.getBundle("listPosition");
+            if (position != null) directoryPositions.put(currentDir, position);
         }
         showBrowser();
     }
@@ -112,7 +125,7 @@ public final class MainActivity extends KeyActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (binding != null) loadDirectory();
+        if (binding != null && !loadingDirectory) loadDirectory();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -121,9 +134,14 @@ public final class MainActivity extends KeyActivity {
         if (currentDir != null) state.putString("dir", currentDir.getAbsolutePath());
         state.putInt("sort", sortMode);
         state.putBoolean("showAll", showAllInPicker);
+        rememberListPosition();
+        state.putBundle("listPosition", directoryPositions.get(currentDir));
     }
 
     private void showBrowser() {
+        rememberListPosition();
+        listedDir = null;
+        if (imageViewer != null) imageRequest++;
         textViewer = null;
         imageViewer = null;
         binding = FilesScreenBinding.inflate(getLayoutInflater());
@@ -137,7 +155,11 @@ public final class MainActivity extends KeyActivity {
 
     private void loadDirectory() {
         if (binding == null) return;
+        rememberListPosition();
+        int request = ++directoryRequest;
+        listedDir = null;
         if (!allowed(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
+            loadingDirectory = false;
             entries.clear();
             adapter.notifyDataSetChanged();
             binding.title.setText(R.string.app_name);
@@ -162,35 +184,76 @@ public final class MainActivity extends KeyActivity {
             binding.title.setText(isRoot ? getString(isSd ? R.string.sd_card : R.string.storage) : target.getName());
         }
         binding.path.setText(displayPath(target));
-        File[] listed = target.listFiles();
         entries.clear();
-        List<File> filtered = new ArrayList<>();
-        if (listed != null) {
-            for (File f : listed) {
-                if (mode == MODE_PICK_TREE || mode == MODE_CREATE_FILE) {
-                    if (f.isDirectory()) filtered.add(f);
-                } else if (mode == MODE_PICK_FILE) {
-                    if (f.isDirectory() || matchesMimeFilter(f)) filtered.add(f);
-                } else {
-                    filtered.add(f);
-                }
-            }
-        }
-        Comparator<File> cmp;
-        if (sortMode == SORT_SIZE) {
-            cmp = Comparator.comparingLong(File::length).reversed();
-        } else if (sortMode == SORT_DATE) {
-            cmp = Comparator.comparingLong(File::lastModified).reversed();
-        } else {
-            cmp = (a, b) -> a.getName().compareToIgnoreCase(b.getName());
-        }
-        filtered.sort(Comparator.comparing((File f) -> !f.isDirectory()).thenComparing(cmp));
-        if (mode == MODE_PICK_TREE || mode == MODE_CREATE_FILE) {
-            entries.add(null); // Row 0 sentinel: pick current folder / save here
-        }
-        entries.addAll(filtered);
         adapter.notifyDataSetChanged();
-        binding.empty.setText(R.string.empty_folder);
+        binding.empty.setText(R.string.media_loading);
+        softKeys(0, null, 0, null, cc.jaxy.oos.common.R.string.keypad_back, this::onBackPressed);
+        loadingDirectory = true;
+        int listMode = mode;
+        int order = sortMode;
+        List<String> filters = hasActiveMimeFilter() ? new ArrayList<>(mimeFilters) : Collections.emptyList();
+        work(() -> scanDirectory(target, listMode, order, filters, request), filtered -> {
+            if (request != directoryRequest || binding == null) return;
+            loadingDirectory = false;
+            listedDir = target;
+            entries.addAll(filtered);
+            renderDirectory(target, R.string.empty_folder);
+        }, () -> {
+            if (request != directoryRequest || binding == null) return;
+            loadingDirectory = false;
+            renderDirectory(target, R.string.failed);
+        });
+    }
+
+    private List<File> scanDirectory(File target, int listMode, int order, List<String> filters, int request)
+            throws IOException {
+        List<File> result = new ArrayList<>();
+        if (request != directoryRequest) return result;
+        File[] listed = target.listFiles();
+        if (listed == null) throw new IOException("Unable to list folder");
+        boolean folderPicker = listMode == MODE_PICK_TREE || listMode == MODE_CREATE_FILE;
+        List<ScanEntry> filtered = new ArrayList<>();
+        for (File file : listed) {
+            if (request != directoryRequest) return result;
+            boolean directory = file.isDirectory();
+            if (folderPicker && !directory) continue;
+            if (listMode == MODE_PICK_FILE && !directory && !matchesMimeFilter(file, filters)) continue;
+            long key = order == SORT_SIZE ? file.length() : order == SORT_DATE ? file.lastModified() : 0;
+            filtered.add(new ScanEntry(file, directory, key));
+        }
+        filtered.sort(Comparator.comparing((ScanEntry entry) -> !entry.directory)
+                .thenComparing(Comparator.comparingLong((ScanEntry entry) -> entry.sortKey).reversed())
+                .thenComparing(entry -> entry.file.getName(), String.CASE_INSENSITIVE_ORDER));
+        if (folderPicker) result.add(null);
+        for (ScanEntry entry : filtered) result.add(entry.file);
+        return result;
+    }
+
+    private static final class ScanEntry {
+        final File file;
+        final boolean directory;
+        final long sortKey;
+
+        ScanEntry(File file, boolean directory, long sortKey) {
+            this.file = file;
+            this.directory = directory;
+            this.sortKey = sortKey;
+        }
+    }
+
+    private void rememberListPosition() {
+        if (binding == null || listedDir == null || entries.isEmpty()) return;
+        Bundle position = KeyNavigation.saveListPosition(binding.list);
+        int index = position.getInt("row");
+        if (index >= 0 && index < entries.size() && entries.get(index) != null) {
+            position.putString("file", entries.get(index).getAbsolutePath());
+        }
+        directoryPositions.put(listedDir, position);
+    }
+
+    private void renderDirectory(File target, int emptyMessage) {
+        adapter.notifyDataSetChanged();
+        binding.empty.setText(emptyMessage);
         int centerLabel = entries.isEmpty() ? 0
                 : (mode == MODE_PICK_FILE ? R.string.pick_select
                 : mode == MODE_PICK_TREE ? R.string.pick_select
@@ -199,10 +262,25 @@ public final class MainActivity extends KeyActivity {
                 centerLabel,
                 entries.isEmpty() ? null : () -> openEntry(selectedPosition()),
                 cc.jaxy.oos.common.R.string.keypad_back, this::onBackPressed);
-        if (!entries.isEmpty() && !binding.getRoot().isInTouchMode()) {
-            binding.list.requestFocus();
-            binding.list.setSelection(0);
+        Bundle saved = directoryPositions.get(target);
+        Bundle position = saved == null ? new Bundle() : new Bundle(saved);
+        File selected = restoreSelection;
+        restoreSelection = null;
+        String previous = position.getString("file");
+        if (selected == null && previous != null) selected = new File(previous);
+        int index = selected == null ? -1 : entries.indexOf(selected);
+        if (index >= 0) {
+            position.putInt("row", index);
         }
+        FilesScreenBinding screen = binding;
+        int request = directoryRequest;
+        screen.list.post(() -> {
+            if (screen != binding || request != directoryRequest || entries.isEmpty()) return;
+            if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) {
+                screen.list.requestFocusFromTouch();
+            }
+            KeyNavigation.restoreListPosition(screen.list, position);
+        });
     }
 
     private boolean hasActiveMimeFilter() {
@@ -213,10 +291,10 @@ public final class MainActivity extends KeyActivity {
         return true;
     }
 
-    private boolean matchesMimeFilter(File file) {
-        if (!hasActiveMimeFilter()) return true;
+    private static boolean matchesMimeFilter(File file, List<String> filters) {
+        if (filters.isEmpty()) return true;
         String actual = LocalDocumentsProvider.mimeTypeForFile(file).toLowerCase(Locale.US);
-        for (String filter : mimeFilters) {
+        for (String filter : filters) {
             if (filter.equals(actual)) return true;
             if (filter.endsWith("/*")) {
                 String prefix = filter.substring(0, filter.length() - 1);
@@ -256,16 +334,9 @@ public final class MainActivity extends KeyActivity {
                         notice(R.string.failed);
                         return;
                     }
-                    File dest = new File(currentDir, name);
-                    try {
-                        if (!dest.exists() && !dest.createNewFile()) {
-                            notice(R.string.failed);
-                            return;
-                        }
-                        returnPickedDocument(dest);
-                    } catch (IOException e) {
-                        notice(R.string.failed);
-                    }
+                    File dir = currentDir;
+                    work(() -> createUniqueEntry(dir, name, false), this::returnPickedDocument,
+                            () -> notice(R.string.failed));
                 });
     }
 
@@ -297,7 +368,17 @@ public final class MainActivity extends KeyActivity {
         } else if (hasExtension(file, TEXT_EXTS)) {
             showTextViewer(file);
         } else {
-            showDetails(file);
+            String mime = LocalDocumentsProvider.mimeTypeForFile(file);
+            if (mime.startsWith("audio/") || mime.startsWith("video/") || mime.startsWith("image/")) {
+                open(new Intent(this, MediaViewerActivity.class)
+                        .setDataAndType(LocalDocumentsProvider.documentUri(this, file), mime));
+            } else {
+                Intent view = new Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(LocalDocumentsProvider.documentUri(this, file), mime)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (view.resolveActivity(getPackageManager()) != null) open(view);
+                else showDetails(file);
+            }
         }
     }
 
@@ -318,7 +399,7 @@ public final class MainActivity extends KeyActivity {
             });
         }
         if (mode == MODE_BROWSE) {
-            if (clipboardFile != null && clipboardFile.exists()) {
+            if (!pasting && clipboardFile != null && clipboardFile.exists()) {
                 labels.add(getString(R.string.paste, clipboardFile.getName()));
                 actions.add(this::pasteClipboard);
             }
@@ -388,42 +469,58 @@ public final class MainActivity extends KeyActivity {
     private void pasteClipboard() {
         File src = clipboardFile;
         boolean move = clipboardMove;
-        if (src == null || !src.exists() || currentDir == null) return;
-        File dest = uniqueDestination(currentDir, src.getName());
-        if (isSamePath(src, dest)) return;
+        File folder = currentDir;
+        if (pasting || src == null || folder == null) return;
+        pasting = true;
         work(() -> {
-            if (move && src.renameTo(dest)) return true;
-            copyRecursively(src, dest);
-            if (move && !deleteRecursively(src)) throw new IOException("Delete source failed");
+            File source = src.getCanonicalFile();
+            File destinationFolder = folder.getCanonicalFile();
+            if (source.isDirectory() && (destinationFolder.equals(source)
+                    || destinationFolder.getPath().startsWith(source.getPath() + File.separator))) {
+                throw new IOException("Destination is inside source folder");
+            }
+            if (move && destinationFolder.equals(source.getParentFile())) return true;
+            File dest = createUniqueEntry(destinationFolder, source.getName(), source.isDirectory());
+            if (move && source.renameTo(dest)) return true;
+            try {
+                copyEntry(source, dest);
+            } catch (IOException | RuntimeException error) {
+                deleteRecursively(dest);
+                throw error;
+            }
+            if (move && !deleteRecursively(source)) throw new IOException("Delete source failed");
             return true;
         }, ok -> {
-            if (move) clipboardFile = null;
+            pasting = false;
+            if (move && src.equals(clipboardFile) && clipboardMove) clipboardFile = null;
             notice(R.string.pasted_ok);
             loadDirectory();
-        }, () -> notice(R.string.failed));
+        }, () -> {
+            pasting = false;
+            notice(R.string.failed);
+            loadDirectory();
+        });
     }
 
-    private static File uniqueDestination(File dir, String name) {
-        File candidate = new File(dir, name);
-        if (!candidate.exists()) return candidate;
-        int dot = name.lastIndexOf('.');
+    private static File createUniqueEntry(File dir, String name, boolean directory) throws IOException {
+        int dot = directory ? -1 : name.lastIndexOf('.');
         String base = dot > 0 ? name.substring(0, dot) : name;
         String ext = dot > 0 ? name.substring(dot) : "";
-        for (int i = 1; i < 100; i++) {
-            File alt = new File(dir, base + " (" + i + ")" + ext);
-            if (!alt.exists()) return alt;
+        for (int i = 0; i < 100; i++) {
+            File candidate = new File(dir, i == 0 ? name : base + " (" + i + ")" + ext);
+            if (directory ? candidate.mkdir() : candidate.createNewFile()) return candidate;
+            if (!candidate.exists()) throw new IOException("Cannot create " + candidate);
         }
-        return candidate;
+        throw new IOException("No available name for " + name);
     }
 
-    private static void copyRecursively(File src, File dest) throws IOException {
+    private static void copyEntry(File src, File dest) throws IOException {
         if (src.isDirectory()) {
-            if (!dest.exists() && !dest.mkdirs()) throw new IOException("mkdir failed");
             File[] children = src.listFiles();
-            if (children != null) {
-                for (File child : children) {
-                    copyRecursively(child, new File(dest, child.getName()));
-                }
+            if (children == null) throw new IOException("Cannot read " + src);
+            for (File child : children) {
+                if (!child.equals(child.getCanonicalFile())) throw new IOException("Cannot copy symbolic link " + child);
+                copyEntry(child, createUniqueEntry(dest, child.getName(), child.isDirectory()));
             }
             return;
         }
@@ -496,11 +593,11 @@ public final class MainActivity extends KeyActivity {
 
     private void promptDelete(File target) {
         confirm(getText(R.string.delete), getString(R.string.delete_confirm, target.getName()),
-                getText(R.string.delete), () -> {
-                    if (!deleteRecursively(target)) notice(R.string.failed);
-                    if (clipboardFile != null && isSamePath(clipboardFile, target)) clipboardFile = null;
+                getText(R.string.delete), () -> work(() -> deleteRecursively(target), deleted -> {
+                    if (!deleted) notice(R.string.failed);
+                    else if (clipboardFile != null && isSamePath(clipboardFile, target)) clipboardFile = null;
                     loadDirectory();
-                }, getText(cc.jaxy.oos.common.R.string.keypad_cancel), true);
+                }, () -> notice(R.string.failed)), getText(cc.jaxy.oos.common.R.string.keypad_cancel), true);
     }
 
     private void showDetails(File target) {
@@ -514,13 +611,21 @@ public final class MainActivity extends KeyActivity {
     }
 
     private void showTextViewer(File file) {
+        rememberListPosition();
+        restoreSelection = file;
         binding = null;
         imageViewer = null;
         textViewer = TextViewerBinding.inflate(getLayoutInflater());
         bindActions(textViewer.actions);
         setContentView(textViewer.getRoot());
         textViewer.title.setText(file.getName());
-        textViewer.content.setText(readText(file));
+        TextViewerBinding viewer = textViewer;
+        viewer.content.setText(R.string.media_loading);
+        work(() -> readText(file), text -> {
+            if (textViewer == viewer) viewer.content.setText(text);
+        }, () -> {
+            if (textViewer == viewer) viewer.content.setText(R.string.failed);
+        });
         softKeys(0, null, 0, null, cc.jaxy.oos.common.R.string.keypad_back, this::showBrowser);
     }
 
@@ -543,6 +648,8 @@ public final class MainActivity extends KeyActivity {
     }
 
     private void showImageViewer(File file) {
+        rememberListPosition();
+        restoreSelection = file;
         siblingImages.clear();
         imageIndex = 0;
         for (File entry : entries) {
@@ -569,16 +676,15 @@ public final class MainActivity extends KeyActivity {
         imageViewer.title.setText(siblingImages.size() > 1
                 ? getString(R.string.image_index, imageIndex + 1, siblingImages.size(), file.getName())
                 : file.getName());
-        BitmapFactory.Options bounds = new BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
-        int sample = 1;
-        while (bounds.outWidth / sample > 480 || bounds.outHeight / sample > 640) sample *= 2;
-        BitmapFactory.Options opts = new BitmapFactory.Options();
-        opts.inSampleSize = sample;
-        Bitmap bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
-        if (bitmap != null) imageViewer.image.setImageBitmap(bitmap);
-        else notice(R.string.failed);
+        ImageViewerBinding viewer = imageViewer;
+        int request = ++imageRequest;
+        work(() -> request == imageRequest ? decodeImage(file) : null, bitmap -> {
+            if (viewer != imageViewer || request != imageRequest) return;
+            viewer.image.setImageBitmap(bitmap);
+            if (bitmap == null) notice(R.string.failed);
+        }, () -> {
+            if (viewer == imageViewer && request == imageRequest) notice(R.string.failed);
+        });
         softKeys(R.string.delete, () -> confirm(getText(R.string.delete),
                         getString(R.string.delete_confirm, file.getName()),
                         getText(R.string.delete), () -> {
@@ -593,12 +699,25 @@ public final class MainActivity extends KeyActivity {
                 0, null, cc.jaxy.oos.common.R.string.keypad_back, this::showBrowser);
     }
 
+    private static Bitmap decodeImage(File file) {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+        bounds.inSampleSize = 1;
+        while (bounds.outWidth / bounds.inSampleSize > 480 || bounds.outHeight / bounds.inSampleSize > 640) {
+            bounds.inSampleSize *= 2;
+        }
+        bounds.inJustDecodeBounds = false;
+        return BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+    }
+
     @Override public void onBackPressed() {
         if (textViewer != null || imageViewer != null) {
             showBrowser();
             return;
         }
         if (currentDir != null && !isSamePath(currentDir, rootDir)) {
+            restoreSelection = currentDir;
             File parent = currentDir.getParentFile();
             currentDir = parent != null ? parent : rootDir;
             loadDirectory();
@@ -608,6 +727,14 @@ public final class MainActivity extends KeyActivity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (binding != null && !binding.list.hasFocus() && binding.actions.center.isShown()
+                && (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER
+                || event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                binding.actions.center.performClick();
+            }
+            return true;
+        }
         if (imageViewer != null) {
             int code = event.getKeyCode();
             if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
@@ -638,7 +765,7 @@ public final class MainActivity extends KeyActivity {
     }
 
     private static boolean deleteRecursively(File target) {
-        if (target.isDirectory()) {
+        if (target.isDirectory() && !java.nio.file.Files.isSymbolicLink(target.toPath())) {
             File[] children = target.listFiles();
             if (children != null) {
                 for (File child : children) {

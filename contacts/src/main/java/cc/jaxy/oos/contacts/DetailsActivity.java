@@ -63,13 +63,15 @@ public final class DetailsActivity extends KeyActivity {
 
     private Number selectedNumber() {
         int position = binding.numbers.getSelectedItemPosition();
-        return contact.numbers.get(Math.max(0, position));
+        return contact.numbers.get(Math.max(0, Math.min(position, contact.numbers.size() - 1)));
     }
 
     private void contactOptions() {
         if (contact == null) return;
-        options(cc.jaxy.oos.common.R.string.keypad_options, new int[]{R.string.edit, R.string.delete},
-                () -> change(false), () -> change(true));
+        options(cc.jaxy.oos.common.R.string.keypad_options,
+                new int[]{R.string.edit, R.string.export_vcard, R.string.delete},
+                () -> change(false), () -> open(new Intent(this, ExportActivity.class).setData(contact.lookup)),
+                () -> change(true));
     }
 
     private void numberOptions(Number number) {

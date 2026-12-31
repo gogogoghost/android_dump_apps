@@ -8,6 +8,8 @@ import android.content.Intent;
 import android.telecom.Call;
 import android.telecom.CallAudioState;
 import android.telecom.InCallService;
+import java.util.Collections;
+import java.util.List;
 
 public final class Calls extends InCallService {
     static Calls service;
@@ -64,7 +66,20 @@ public final class Calls extends InCallService {
     static void toggleSpeaker() {
         Calls s = service;
         if (s == null) return;
-        s.setAudioRoute(isSpeakerOn() ? CallAudioState.ROUTE_EARPIECE : CallAudioState.ROUTE_SPEAKER);
+        s.setAudioRoute(isSpeakerOn() ? CallAudioState.ROUTE_WIRED_OR_EARPIECE : CallAudioState.ROUTE_SPEAKER);
+    }
+
+    static List<Call> activeCalls() {
+        Calls s = service;
+        return s == null ? Collections.emptyList() : s.getCalls();
+    }
+
+    static void selectCall(Call call) {
+        Calls s = service;
+        if (s != null && s.getCalls().contains(call)) {
+            current = call;
+            s.update(false);
+        }
     }
 
     static void toggleMute() {

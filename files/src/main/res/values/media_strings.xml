@@ -1,0 +1,9 @@
+<resources>
+    <string name="media_viewer_title">Media</string>
+    <string name="media_loading">Opening…</string>
+    <string name="media_open_failed">Unable to open this file.</string>
+    <string name="media_play">Play</string>
+    <string name="media_pause">Pause</string>
+    <string name="media_audio_hint">Left and right seek 10 seconds</string>
+    <string name="media_position">%1$s / %2$s</string>
+</resources>

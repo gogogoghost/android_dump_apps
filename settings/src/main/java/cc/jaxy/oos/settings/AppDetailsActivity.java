@@ -23,6 +23,7 @@ import android.os.UserHandle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.Toast;
 import java.io.File;
@@ -51,6 +52,9 @@ public final class AppDetailsActivity extends KeyActivity {
     private boolean showPermissions;
     private boolean showNotifications;
     private boolean openedDirectlyIntoNotifications;
+    private boolean openedDirectlyIntoPermissions;
+    private final Bundle pagePositions = new Bundle();
+    private String renderedPage;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -59,6 +63,12 @@ public final class AppDetailsActivity extends KeyActivity {
         setContentView(binding.getRoot());
         binding.list.setAdapter(adapter);
         binding.list.setOnItemClickListener((parent, view, pos, id) -> activate(pos));
+        binding.list.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                updateSoftKeys();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { updateSoftKeys(); }
+        });
         Intent intent = getIntent();
         if (intent != null) {
             Uri data = intent.getData();
@@ -75,6 +85,7 @@ public final class AppDetailsActivity extends KeyActivity {
             if ("android.intent.action.MANAGE_APP_PERMISSIONS".equals(intent.getAction())
                     || intent.getBooleanExtra(EXTRA_SHOW_PERMISSIONS, false)) {
                 showPermissions = true;
+                openedDirectlyIntoPermissions = true;
             }
             if ("android.settings.APP_NOTIFICATION_SETTINGS".equals(intent.getAction())
                     || intent.getBooleanExtra(EXTRA_SHOW_NOTIFICATIONS, false)) {
@@ -85,6 +96,10 @@ public final class AppDetailsActivity extends KeyActivity {
         if (state != null) {
             showPermissions = state.getBoolean("perms", showPermissions);
             showNotifications = state.getBoolean("notifs", showNotifications);
+            openedDirectlyIntoNotifications = state.getBoolean("directNotifs", openedDirectlyIntoNotifications);
+            openedDirectlyIntoPermissions = state.getBoolean("directPerms", openedDirectlyIntoPermissions);
+            Bundle positions = state.getBundle("pagePositions");
+            if (positions != null) pagePositions.putAll(positions);
         }
         if (pkg == null || pkg.isEmpty()) finish();
     }
@@ -93,6 +108,10 @@ public final class AppDetailsActivity extends KeyActivity {
         super.onSaveInstanceState(state);
         state.putBoolean("perms", showPermissions);
         state.putBoolean("notifs", showNotifications);
+        state.putBoolean("directNotifs", openedDirectlyIntoNotifications);
+        state.putBoolean("directPerms", openedDirectlyIntoPermissions);
+        rememberListPosition();
+        state.putBundle("pagePositions", pagePositions);
     }
 
     @Override protected void onResume() {
@@ -100,7 +119,15 @@ public final class AppDetailsActivity extends KeyActivity {
         loadAndRender();
     }
 
+    private void rememberListPosition() {
+        if (renderedPage != null && !adapter.rows.isEmpty()) {
+            pagePositions.putBundle(renderedPage, KeyNavigation.saveListPosition(binding.list));
+        }
+    }
+
     private void loadAndRender() {
+        if (pkg == null || pkg.isEmpty()) return;
+        rememberListPosition();
         PackageManager pm = getPackageManager();
         try {
             pkgInfo = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS);
@@ -132,10 +159,8 @@ public final class AppDetailsActivity extends KeyActivity {
             adapter.rows = buildDetailRows(pm, ai, removable);
         }
         adapter.notifyDataSetChanged();
-        if (!binding.list.isInTouchMode() && !adapter.rows.isEmpty()) {
-            binding.list.requestFocus();
-            binding.list.setSelection(0);
-        }
+        renderedPage = showNotifications ? "notifications" : showPermissions ? "permissions" : "details";
+        KeyNavigation.restoreListPosition(binding.list, pagePositions.getBundle(renderedPage));
         updateSoftKeys();
     }
 
@@ -403,8 +428,11 @@ public final class AppDetailsActivity extends KeyActivity {
                 loadAndRender();
             }
         } else if (showPermissions) {
-            showPermissions = false;
-            loadAndRender();
+            if (openedDirectlyIntoPermissions) super.onBackPressed();
+            else {
+                showPermissions = false;
+                loadAndRender();
+            }
         } else {
             super.onBackPressed();
         }

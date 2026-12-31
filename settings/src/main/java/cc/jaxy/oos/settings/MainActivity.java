@@ -46,6 +46,8 @@ import android.os.PowerManager;
 import android.os.StatFs;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.telephony.SubscriptionInfo;
+import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
 import android.text.InputType;
 import android.text.format.DateFormat;
@@ -65,6 +67,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.function.IntConsumer;
+import cc.jaxy.oos.common.KeyNavigation;
 import cc.jaxy.oos.common.MenuActivity;
 
 public final class MainActivity extends MenuActivity {
@@ -94,6 +97,7 @@ public final class MainActivity extends MenuActivity {
     private static final int APPS_USER = 1;
     private static final int APPS_SYSTEM = 2;
     private static final int DEV_TAPS_REQUIRED = 7;
+    private enum WifiSecurity { OPEN, WPA_PSK, WEP, UNSUPPORTED }
 
     private static final String[] TIME_ZONES = {
             "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Taipei", "Asia/Tokyo",
@@ -114,7 +118,8 @@ public final class MainActivity extends MenuActivity {
     private static final float[] ANIM_SCALES = {0f, 0.5f, 1.0f, 1.5f, 2.0f};
 
     private int page = PAGE_MAIN;
-    private int mainSelection;
+    private final Bundle pagePositions = new Bundle();
+    private boolean restorePagePosition = true;
     private int appsFilter = APPS_ALL;
     private boolean appsSortBySize;
     private boolean btScanning;
@@ -137,6 +142,10 @@ public final class MainActivity extends MenuActivity {
                 if (page == PAGE_BT) render();
             } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)) {
                 if (page == PAGE_BT) render();
+            } else if (WifiManager.SCAN_RESULTS_AVAILABLE_ACTION.equals(action)
+                    || WifiManager.NETWORK_STATE_CHANGED_ACTION.equals(action)
+                    || WifiManager.WIFI_STATE_CHANGED_ACTION.equals(action)) {
+                if (page == PAGE_WIFI || page == R.string.connectivity || page == PAGE_MAIN) render();
             } else if (PushClient.ACTION_STATUS_CHANGED.equals(action)) {
                 if (page == PAGE_PUSH || page == PAGE_PUSH_FCM || page == PAGE_PUSH_UP || page == PAGE_MAIN) {
                     render();
@@ -150,7 +159,8 @@ public final class MainActivity extends MenuActivity {
         emptyIcon(keypad_ic_info);
         if (state != null) {
             page = state.getInt("page", PAGE_MAIN);
-            mainSelection = state.getInt("mainSelection", 0);
+            Bundle positions = state.getBundle("pagePositions");
+            if (positions != null) pagePositions.putAll(positions);
             appsFilter = state.getInt("appsFilter", APPS_ALL);
             appsSortBySize = state.getBoolean("appsSortBySize", false);
         } else {
@@ -160,6 +170,9 @@ public final class MainActivity extends MenuActivity {
         filter.addAction(BluetoothDevice.ACTION_FOUND);
         filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
         filter.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        filter.addAction(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION);
+        filter.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION);
+        filter.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
         filter.addAction(PushClient.ACTION_STATUS_CHANGED);
         registerReceiver(btReceiver, filter);
     }
@@ -167,7 +180,10 @@ public final class MainActivity extends MenuActivity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        rememberPagePosition();
+        int previous = page;
         routeIntent(intent);
+        if (page != previous) restorePagePosition = true;
         render();
     }
 
@@ -183,6 +199,9 @@ public final class MainActivity extends MenuActivity {
             case Settings.ACTION_WIRELESS_SETTINGS:
             case Settings.ACTION_AIRPLANE_MODE_SETTINGS:
                 page = R.string.connectivity;
+                break;
+            case Settings.ACTION_NETWORK_OPERATOR_SETTINGS:
+                page = PAGE_MOBILE;
                 break;
             case Settings.ACTION_DISPLAY_SETTINGS:
                 page = R.string.display;
@@ -239,16 +258,17 @@ public final class MainActivity extends MenuActivity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        rememberPagePosition();
         state.putInt("page", page);
-        state.putInt("mainSelection", page == PAGE_MAIN ? selectedPosition() : mainSelection);
+        state.putBundle("pagePositions", pagePositions);
         state.putInt("appsFilter", appsFilter);
         state.putBoolean("appsSortBySize", appsSortBySize);
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if (page == R.string.developer_options && !isDeveloperEnabled()) page = PAGE_MAIN;
-        render();
+        if (page == R.string.developer_options && !isDeveloperEnabled()) showPage(PAGE_MAIN);
+        else render();
     }
 
     @Override public void onBackPressed() {
@@ -256,32 +276,29 @@ public final class MainActivity extends MenuActivity {
         if (page == PAGE_MAIN) {
             finish();
         } else if (page == PAGE_WIFI || page == PAGE_BT || page == PAGE_MOBILE) {
-            if (page == PAGE_BT) stopBtDiscovery();
-            page = R.string.connectivity;
-            render();
-            selection(0);
+            showPage(R.string.connectivity);
         } else if (page == PAGE_SYSTEM_LOCALE || page == PAGE_IME) {
-            page = R.string.language;
-            render();
-            selection(0);
+            showPage(R.string.language);
         } else if (page == PAGE_PUSH_FCM || page == PAGE_PUSH_UP || page == PAGE_PUSH_WHITELIST) {
-            page = PAGE_PUSH;
-            render();
-            selection(0);
+            showPage(PAGE_PUSH);
         } else {
-            devTapCount = 0;
-            page = PAGE_MAIN;
-            render();
-            selection(mainSelection);
+            showPage(PAGE_MAIN);
+        }
+    }
+
+    private void rememberPagePosition() {
+        if (!restorePagePosition && itemCount() > 0) {
+            pagePositions.putBundle(Integer.toString(page), KeyNavigation.saveListPosition(listView()));
         }
     }
 
     private void showPage(int target) {
-        if (page == PAGE_MAIN) mainSelection = selectedPosition();
+        rememberPagePosition();
+        if (page == PAGE_BT && target != PAGE_BT) stopBtDiscovery();
         devTapCount = 0;
         page = target;
+        restorePagePosition = true;
         render();
-        selection(0);
     }
 
     private void render() {
@@ -341,6 +358,10 @@ public final class MainActivity extends MenuActivity {
         else if (page == R.string.about) rows = about();
         else rows = mainMenu();
         show(rows, emptyText);
+        if (restorePagePosition && !rows.isEmpty()) {
+            KeyNavigation.restoreListPosition(listView(), pagePositions.getBundle(Integer.toString(page)));
+            restorePagePosition = false;
+        }
     }
 
     private List<Item> mainMenu() {
@@ -366,18 +387,17 @@ public final class MainActivity extends MenuActivity {
                 ? R.string.screen_lock_set : R.string.screen_lock_none);
         List<Item> rows = new ArrayList<>();
         rows.add(new Item(keypad_ic_network, getText(R.string.connectivity), netSummary, () -> showPage(R.string.connectivity)));
-        rows.add(new Item(keypad_ic_network, getText(R.string.push_services), pushBrief(), () -> showPage(PAGE_PUSH)));
-        rows.add(new Item(keypad_ic_display, getText(R.string.display), percent(br), () -> showPage(R.string.display)));
-        rows.add(new Item(keypad_ic_edit, getText(R.string.home_settings),
-                getText(R.string.home_settings_summary),
-                () -> open(new Intent("cc.jaxy.oos.action.LAUNCHER_OPTIONS"))));
         rows.add(new Item(keypad_ic_volume, getText(R.string.sound), sndSummary, () -> showPage(R.string.sound)));
+        rows.add(new Item(keypad_ic_display, getText(R.string.display), percent(br), () -> showPage(R.string.display)));
+        rows.add(new Item(keypad_ic_edit, getText(R.string.home_settings), getText(R.string.home_settings_summary),
+                () -> open(new Intent("cc.jaxy.oos.action.LAUNCHER_OPTIONS"))));
+        rows.add(new Item(keypad_ic_language, getText(R.string.language), langSummary, () -> showPage(R.string.language)));
+        rows.add(new Item(keypad_ic_clock, getText(R.string.date_time), dtSummary, () -> showPage(R.string.date_time)));
+        rows.add(new Item(keypad_ic_lock, getText(R.string.security), secSummary, () -> showPage(R.string.security)));
+        rows.add(new Item(keypad_ic_apps, getText(R.string.apps), getString(R.string.apps_count, appCount), () -> showPage(R.string.apps)));
         rows.add(new Item(keypad_ic_battery, getText(R.string.battery), battSummary, () -> showPage(R.string.battery)));
         rows.add(new Item(keypad_ic_storage, getText(R.string.storage), storageSummary, () -> showPage(R.string.storage)));
-        rows.add(new Item(keypad_ic_clock, getText(R.string.date_time), dtSummary, () -> showPage(R.string.date_time)));
-        rows.add(new Item(keypad_ic_language, getText(R.string.language), langSummary, () -> showPage(R.string.language)));
-        rows.add(new Item(keypad_ic_apps, getText(R.string.apps), getString(R.string.apps_count, appCount), () -> showPage(R.string.apps)));
-        rows.add(new Item(keypad_ic_lock, getText(R.string.security), secSummary, () -> showPage(R.string.security)));
+        rows.add(new Item(keypad_ic_network, getText(R.string.push_services), pushBrief(), () -> showPage(PAGE_PUSH)));
         if (isDeveloperEnabled()) {
             boolean adb = Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 0;
             rows.add(new Item(keypad_ic_dev, getText(R.string.developer_options),
@@ -409,11 +429,8 @@ public final class MainActivity extends MenuActivity {
             rows.add(Item.toggle(keypad_ic_network, getText(R.string.wifi), summary, on, () -> toggleWifi(wifi)));
             rows.add(new Item(keypad_ic_network, getText(R.string.wifi_networks),
                     on ? connectedSsid(wifi) : null, () -> {
-                        if (on && !allowed(Manifest.permission.ACCESS_COARSE_LOCATION)) {
-                            ask(Manifest.permission.ACCESS_COARSE_LOCATION);
-                        }
-                        if (on) wifi.startScan();
                         showPage(PAGE_WIFI);
+                        if (on) scanWifi(wifi);
                     }));
         }
         BluetoothAdapter bluetooth = BluetoothAdapter.getDefaultAdapter();
@@ -453,18 +470,86 @@ public final class MainActivity extends MenuActivity {
 
     private List<Item> mobileInfo() {
         TelephonyManager tm = getSystemService(TelephonyManager.class);
-        String simState = getString(R.string.no_sim);
-        String carrier = "-";
-        if (tm != null) {
-            if (tm.getSimState() == TelephonyManager.SIM_STATE_READY) simState = "Ready";
-            else if (tm.getSimState() == TelephonyManager.SIM_STATE_PIN_REQUIRED) simState = "PIN required";
-            if (tm.getNetworkOperatorName() != null && !tm.getNetworkOperatorName().isEmpty()) {
-                carrier = tm.getNetworkOperatorName();
-            }
+        SubscriptionManager subscriptions = getSystemService(SubscriptionManager.class);
+        List<Item> rows = new ArrayList<>();
+        if (tm == null || subscriptions == null) return rows;
+        if (!allowed(Manifest.permission.READ_PHONE_STATE)) {
+            rows.add(new Item(keypad_ic_network, getText(R.string.mobile_show_sims), null,
+                    () -> ask(Manifest.permission.READ_PHONE_STATE)));
+            return rows;
         }
-        return Arrays.asList(
-                new Item(keypad_ic_network, getText(R.string.sim_state), simState, null),
-                new Item(keypad_ic_network, getText(R.string.carrier), carrier, null));
+        List<SubscriptionInfo> active = subscriptions.getActiveSubscriptionInfoList();
+        if (active == null || active.isEmpty()) {
+            rows.add(new Item(keypad_ic_network, getText(R.string.no_sim), null, null));
+            return rows;
+        }
+        int dataSubId = SubscriptionManager.getDefaultDataSubscriptionId();
+        boolean dataEnabled = isMobileDataEnabled(tm, dataSubId);
+        if (dataSubId >= 0) {
+            rows.add(Item.toggle(keypad_ic_network, getText(R.string.mobile_data), subscriptionLabel(active, dataSubId),
+                    dataEnabled, () -> setMobileDataEnabled(tm, dataSubId, !dataEnabled)));
+        }
+        if (active.size() > 1) {
+            rows.add(new Item(keypad_ic_network, getText(R.string.mobile_data_sim), subscriptionLabel(active, dataSubId),
+                    () -> chooseDefaultSim(R.string.mobile_data_sim, subscriptions, active, dataSubId, "setDefaultDataSubId")));
+            int voiceSubId = SubscriptionManager.getDefaultVoiceSubscriptionId();
+            rows.add(new Item(keypad_ic_network, getText(R.string.mobile_voice_sim), subscriptionLabel(active, voiceSubId),
+                    () -> chooseDefaultSim(R.string.mobile_voice_sim, subscriptions, active, voiceSubId, "setDefaultVoiceSubId")));
+            int smsSubId = SubscriptionManager.getDefaultSmsSubscriptionId();
+            rows.add(new Item(keypad_ic_network, getText(R.string.mobile_sms_sim), subscriptionLabel(active, smsSubId),
+                    () -> chooseDefaultSim(R.string.mobile_sms_sim, subscriptions, active, smsSubId, "setDefaultSmsSubId")));
+        }
+        for (SubscriptionInfo sim : active) {
+            rows.add(new Item(keypad_ic_network, simLabel(sim), sim.getCarrierName(), null));
+        }
+        rows.add(new Item(keypad_ic_network, getText(R.string.mobile_advanced), null,
+                () -> open(new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS).setPackage("com.android.phone"))));
+        return rows;
+    }
+
+    private boolean isMobileDataEnabled(TelephonyManager tm, int subId) {
+        try {
+            return (Boolean) TelephonyManager.class.getMethod("getDataEnabled", int.class).invoke(tm, subId);
+        } catch (ReflectiveOperationException | SecurityException e) {
+            return Settings.Global.getInt(getContentResolver(), "mobile_data" + subId,
+                    Settings.Global.getInt(getContentResolver(), "mobile_data", 0)) != 0;
+        }
+    }
+
+    private void setMobileDataEnabled(TelephonyManager tm, int subId, boolean enabled) {
+        work(() -> {
+            TelephonyManager.class.getMethod("setDataEnabled", int.class, boolean.class).invoke(tm, subId, enabled);
+            return null;
+        }, ignored -> render(), () -> notice(R.string.privileged_required));
+    }
+
+    private void chooseDefaultSim(int title, SubscriptionManager manager, List<SubscriptionInfo> active,
+            int current, String method) {
+        CharSequence[] labels = new CharSequence[active.size()];
+        Runnable[] commands = new Runnable[active.size()];
+        int selected = 0;
+        for (int i = 0; i < active.size(); i++) {
+            SubscriptionInfo sim = active.get(i);
+            int subId = sim.getSubscriptionId();
+            labels[i] = simLabel(sim);
+            if (subId == current) selected = i;
+            commands[i] = () -> work(() -> {
+                SubscriptionManager.class.getMethod(method, int.class).invoke(manager, subId);
+                return null;
+            }, ignored -> render(), () -> notice(R.string.privileged_required));
+        }
+        options(title, labels, selected, commands);
+    }
+
+    private String subscriptionLabel(List<SubscriptionInfo> active, int subId) {
+        for (SubscriptionInfo sim : active) {
+            if (sim.getSubscriptionId() == subId) return simLabel(sim);
+        }
+        return getString(R.string.mobile_no_default_sim);
+    }
+
+    private String simLabel(SubscriptionInfo sim) {
+        return getString(R.string.mobile_sim_name, sim.getSimSlotIndex() + 1, sim.getDisplayName());
     }
 
     private void wifiPageOptions() {
@@ -472,22 +557,45 @@ public final class MainActivity extends MenuActivity {
         options(R.string.wifi_networks,
                 new int[]{R.string.wifi_scan, R.string.wifi_add_hidden},
                 () -> {
-                    if (wifi != null && wifi.isWifiEnabled()) {
-                        wifi.startScan();
-                        render();
-                    }
+                    if (wifi != null && wifi.isWifiEnabled()) scanWifi(wifi);
                 },
                 () -> {
                     if (wifi == null || !wifi.isWifiEnabled()) return;
                     input(getText(R.string.wifi_add_hidden), getText(R.string.wifi_ssid), "",
                             InputType.TYPE_CLASS_TEXT, getText(R.string.wifi_connect), ssid -> {
                                 if (ssid.isEmpty()) return;
-                                input(ssid, getText(R.string.wifi_password), "",
-                                        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD,
-                                        getText(R.string.wifi_connect),
-                                        pwd -> connectWifi(wifi, ssid, pwd, !pwd.isEmpty()));
+                                options(R.string.wifi_security,
+                                        new CharSequence[]{getText(R.string.wifi_open_security), "WPA/WPA2-PSK", "WEP"},
+                                        () -> connectWifi(wifi, ssid, null, WifiSecurity.OPEN, true),
+                                        () -> promptWifiPassword(wifi, ssid, WifiSecurity.WPA_PSK, true),
+                                        () -> promptWifiPassword(wifi, ssid, WifiSecurity.WEP, true));
                             });
                 });
+    }
+
+    private void scanWifi(WifiManager wifi) {
+        if (!allowed(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            ask(Manifest.permission.ACCESS_COARSE_LOCATION);
+        } else if (!wifi.startScan()) {
+            notice(R.string.wifi_scan_failed);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (permissions.length == 0 || grantResults.length == 0
+                || grantResults[0] != PackageManager.PERMISSION_GRANTED) return;
+        if (page == PAGE_MOBILE && Manifest.permission.READ_PHONE_STATE.equals(permissions[0])) {
+            render();
+            return;
+        }
+        if (!Manifest.permission.ACCESS_COARSE_LOCATION.equals(permissions[0])) return;
+        if (page == PAGE_WIFI) {
+            WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
+            if (wifi != null && wifi.isWifiEnabled()) scanWifi(wifi);
+        } else if (page == PAGE_BT) {
+            startBtDiscovery();
+        }
     }
 
     private void btPageOptions() {
@@ -576,53 +684,89 @@ public final class MainActivity extends MenuActivity {
         for (ScanResult r : best.values()) {
             boolean connected = r.SSID.equals(active);
             WifiConfiguration saved = savedMap.get(r.SSID);
-            boolean secured = r.capabilities != null && (r.capabilities.contains("WPA")
-                    || r.capabilities.contains("WEP") || r.capabilities.contains("EAP"));
+            WifiSecurity security = wifiSecurity(r.capabilities);
             String meta = connected ? getString(R.string.wifi_connected)
                     : saved != null ? getString(R.string.wifi_saved)
-                    : getString(secured ? R.string.wifi_secured : R.string.wifi_open, r.level);
-            rows.add(new Item(keypad_ic_network, r.SSID, meta, () -> onWifiTap(wifi, r, saved, secured)));
+                    : security == WifiSecurity.UNSUPPORTED ? getString(R.string.wifi_unsupported_security)
+                    : getString(security == WifiSecurity.OPEN ? R.string.wifi_open : R.string.wifi_secured, r.level);
+            rows.add(new Item(keypad_ic_network, r.SSID, meta, () -> onWifiTap(wifi, r, saved, security)));
         }
         return rows;
     }
 
-    private void onWifiTap(WifiManager wifi, ScanResult scan, WifiConfiguration saved, boolean secured) {
+    private static WifiSecurity wifiSecurity(String capabilities) {
+        if (capabilities == null) return WifiSecurity.OPEN;
+        if (capabilities.contains("WAPI")) return WifiSecurity.UNSUPPORTED;
+        if (capabilities.contains("PSK")) return WifiSecurity.WPA_PSK;
+        if (capabilities.contains("WEP")) return WifiSecurity.WEP;
+        if (capabilities.contains("WPA") || capabilities.contains("RSN") || capabilities.contains("EAP")
+                || capabilities.contains("SAE") || capabilities.contains("OWE")
+                || capabilities.contains("OSEN") || capabilities.contains("DPP")) return WifiSecurity.UNSUPPORTED;
+        return WifiSecurity.OPEN;
+    }
+
+    private void onWifiTap(WifiManager wifi, ScanResult scan, WifiConfiguration saved, WifiSecurity security) {
         if (saved != null) {
             options(scan.SSID,
                     new CharSequence[]{getText(R.string.wifi_connect), getText(R.string.wifi_forget)},
                     () -> {
-                        wifi.enableNetwork(saved.networkId, true);
-                        wifi.reconnect();
-                        noticeFmt(R.string.wifi_connecting, scan.SSID);
+                        if (wifi.enableNetwork(saved.networkId, true) && wifi.reconnect()) {
+                            noticeFmt(R.string.wifi_connecting, scan.SSID);
+                        } else notice(R.string.wifi_connect_failed);
                     },
                     () -> {
                         wifi.removeNetwork(saved.networkId);
                         wifi.saveConfiguration();
                         render();
                     });
-        } else if (secured) {
-            input(scan.SSID, getText(R.string.wifi_password), "",
-                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD,
-                    getText(R.string.wifi_connect), pwd -> connectWifi(wifi, scan.SSID, pwd, true));
+        } else if (security == WifiSecurity.UNSUPPORTED) {
+            notice(R.string.wifi_unsupported_security);
+        } else if (security == WifiSecurity.OPEN) {
+            connectWifi(wifi, scan.SSID, null, security, false);
         } else {
-            connectWifi(wifi, scan.SSID, null, false);
+            promptWifiPassword(wifi, scan.SSID, security, false);
         }
     }
 
-    private void connectWifi(WifiManager wifi, String ssid, String password, boolean secured) {
+    private void promptWifiPassword(WifiManager wifi, String ssid, WifiSecurity security, boolean hidden) {
+        input(ssid, getText(R.string.wifi_password), "",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                getText(R.string.wifi_connect), password -> connectWifi(wifi, ssid, password, security, hidden));
+    }
+
+    private void connectWifi(WifiManager wifi, String ssid, String password, WifiSecurity security, boolean hidden) {
         WifiConfiguration cfg = new WifiConfiguration();
         cfg.SSID = "\"" + ssid + "\"";
-        if (secured) cfg.preSharedKey = "\"" + password + "\"";
-        else cfg.allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE);
+        cfg.hiddenSSID = hidden;
+        if (security == WifiSecurity.WPA_PSK) {
+            boolean hex = password.matches("[0-9a-fA-F]{64}");
+            if (!hex && (password.length() < 8 || password.length() > 63)) {
+                notice(R.string.wifi_invalid_password);
+                promptWifiPassword(wifi, ssid, security, hidden);
+                return;
+            }
+            cfg.allowedKeyManagement.set(WifiConfiguration.KeyMgmt.WPA_PSK);
+            cfg.preSharedKey = hex ? password : "\"" + password + "\"";
+        } else {
+            cfg.allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE);
+            if (security == WifiSecurity.WEP) {
+                boolean hex = password.matches("(?:[0-9a-fA-F]{10}|[0-9a-fA-F]{26}|[0-9a-fA-F]{58})");
+                if (!hex && password.length() != 5 && password.length() != 13 && password.length() != 29) {
+                    notice(R.string.wifi_invalid_password);
+                    promptWifiPassword(wifi, ssid, security, hidden);
+                    return;
+                }
+                cfg.allowedAuthAlgorithms.set(WifiConfiguration.AuthAlgorithm.OPEN);
+                cfg.allowedAuthAlgorithms.set(WifiConfiguration.AuthAlgorithm.SHARED);
+                cfg.wepKeys[0] = hex ? password : "\"" + password + "\"";
+                cfg.wepTxKeyIndex = 0;
+            }
+        }
         int id = wifi.addNetwork(cfg);
-        if (id != -1) {
-            wifi.disconnect();
-            wifi.enableNetwork(id, true);
-            wifi.saveConfiguration();
-            wifi.reconnect();
+        if (id != -1 && wifi.enableNetwork(id, true) && wifi.reconnect()) {
             noticeFmt(R.string.wifi_connecting, ssid);
         } else {
-            notice(cc.jaxy.oos.common.R.string.keypad_error);
+            notice(R.string.wifi_connect_failed);
         }
     }
 
@@ -631,6 +775,7 @@ public final class MainActivity extends MenuActivity {
         if (bt == null || !bt.isEnabled()) return;
         if (!allowed(Manifest.permission.ACCESS_COARSE_LOCATION)) {
             ask(Manifest.permission.ACCESS_COARSE_LOCATION);
+            return;
         }
         discoveredBt.clear();
         bt.cancelDiscovery();
@@ -1322,7 +1467,7 @@ public final class MainActivity extends MenuActivity {
                 new Item(keypad_ic_lock, getText(R.string.lock_now), null, this::lockKeypad),
                 new Item(keypad_ic_lock, getText(R.string.screen_lock),
                         getText(secured ? R.string.screen_lock_set : R.string.screen_lock_none),
-                        () -> notice(R.string.screen_lock_hint)),
+                        () -> open(new Intent(this, ScreenLockActivity.class))),
                 new Item(keypad_ic_info, getText(R.string.form_factor), formFactor, null));
     }
 
@@ -1376,9 +1521,7 @@ public final class MainActivity extends MenuActivity {
                 Settings.Global.putInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0);
                 setAdbRootEnabled(false);
                 showDevToast(getString(R.string.dev_disabled));
-                page = PAGE_MAIN;
-                render();
-                selection(Math.min(mainSelection, 8));
+                showPage(PAGE_MAIN);
             } catch (SecurityException e) {
                 notice(R.string.privileged_required);
             }

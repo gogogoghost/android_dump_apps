@@ -5,18 +5,15 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Typeface;
 import android.os.Bundle;
-import android.provider.CalendarContract.Events;
+import android.provider.CalendarContract.Instances;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import java.time.DayOfWeek;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.FormatStyle;
@@ -148,17 +145,13 @@ public final class MainActivity extends KeyActivity {
     private Set<LocalDate> loadMarkedDays(LocalDate start) {
         Set<LocalDate> marked = new HashSet<>();
         LocalDate end = start.plusDays(42);
-        ZoneId zone = ZoneId.systemDefault();
-        String[] columns = {Events.DTSTART, Events.DTEND, Events.ALL_DAY};
-        try (Cursor cursor = getContentResolver().query(Events.CONTENT_URI, columns,
-                Events.DELETED + "=0 AND " + Events.DTSTART + "<? AND " + Events.DTEND + ">?",
-                new String[]{Long.toString(end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()),
-                        Long.toString(start.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())}, null)) {
+        String[] columns = {Instances.BEGIN, Instances.END, Instances.ALL_DAY};
+        try (Cursor cursor = CalendarDays.query(getContentResolver(), columns, start, end)) {
             if (cursor == null) return marked;
             while (cursor.moveToNext()) {
-                ZoneId eventZone = cursor.getInt(2) == 0 ? zone : ZoneOffset.UTC;
-                LocalDate day = Instant.ofEpochMilli(cursor.getLong(0)).atZone(eventZone).toLocalDate();
-                LocalDate last = Instant.ofEpochMilli(Math.max(cursor.getLong(0), cursor.getLong(1) - 1)).atZone(eventZone).toLocalDate();
+                boolean allDay = cursor.getInt(2) != 0;
+                LocalDate day = CalendarDays.date(cursor.getLong(0), allDay);
+                LocalDate last = CalendarDays.date(Math.max(cursor.getLong(0), cursor.getLong(1) - 1), allDay);
                 if (day.isBefore(start)) day = start;
                 for (; !day.isAfter(last) && day.isBefore(end); day = day.plusDays(1)) marked.add(day);
             }

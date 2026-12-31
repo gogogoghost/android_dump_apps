@@ -1,67 +1,139 @@
 package cc.jaxy.oos.clock;
 
 import android.app.AlarmManager;
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.media.AudioAttributes;
-import android.media.RingtoneManager;
+import android.content.SharedPreferences;
+import android.os.SystemClock;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
 
 public final class AlarmStore extends BroadcastReceiver {
     private static final String ALARM = "cc.jaxy.oos.clock.ALARM";
     private static final String TIMER = "cc.jaxy.oos.clock.TIMER";
+    private static final String PREFIX = "alarm_";
+    private static final String EXTRA_ID = "alarm_id";
 
-    static long read(Context context) { return context.getSharedPreferences("clock", 0).getLong("alarm", 0); }
+    static final class Alarm {
+        final int id;
+        final long when;
 
-    static long timer(Context context) { return context.getSharedPreferences("clock", 0).getLong("timer", 0); }
-
-    private static PendingIntent alarmIntent(Context context, boolean timer) {
-        return PendingIntent.getBroadcast(context, 0, new Intent(context, AlarmStore.class).setAction(timer ? TIMER : ALARM),
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-    }
-
-    static void schedule(Context context, long when, boolean timer) {
-        AlarmManager manager = context.getSystemService(AlarmManager.class);
-        PendingIntent alarm = alarmIntent(context, timer);
-        if (timer) {
-            manager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, when, alarm);
-            context.getSharedPreferences("clock", 0).edit().putLong("timer", when).apply();
-        } else {
-            PendingIntent show = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-            manager.setAlarmClock(new AlarmManager.AlarmClockInfo(when, show), alarm);
-            context.getSharedPreferences("clock", 0).edit().putLong("alarm", when).apply();
+        Alarm(int id, long when) {
+            this.id = id;
+            this.when = when;
         }
     }
 
-    static void cancel(Context context, boolean timer) {
-        context.getSystemService(AlarmManager.class).cancel(alarmIntent(context, timer));
-        context.getSharedPreferences("clock", 0).edit().remove(timer ? "timer" : "alarm").apply();
+    private static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences("clock", Context.MODE_PRIVATE);
+    }
+
+    static synchronized List<Alarm> alarms(Context context) {
+        migrate(context);
+        List<Alarm> alarms = new ArrayList<>();
+        for (Map.Entry<String, ?> item : prefs(context).getAll().entrySet()) {
+            if (item.getKey().startsWith(PREFIX) && item.getValue() instanceof Long) {
+                int id = Integer.parseInt(item.getKey().substring(PREFIX.length()));
+                alarms.add(new Alarm(id, (Long) item.getValue()));
+            }
+        }
+        alarms.sort(Comparator.comparingLong(alarm -> alarm.when));
+        return alarms;
+    }
+
+    static synchronized long alarm(Context context, int id) {
+        migrate(context);
+        return prefs(context).getLong(PREFIX + id, 0);
+    }
+
+    private static void migrate(Context context) {
+        SharedPreferences store = prefs(context);
+        if (!store.contains("alarm")) return;
+        long previous = store.getLong("alarm", 0);
+        if (previous > System.currentTimeMillis()) saveAlarm(context, 0, previous);
+        store.edit().remove("alarm").apply();
+        context.getSystemService(AlarmManager.class).cancel(alarmIntent(context, false, 0));
+    }
+
+    static long timer(Context context) { return prefs(context).getLong("timer", 0); }
+
+    private static PendingIntent alarmIntent(Context context, boolean timer, int id) {
+        return PendingIntent.getBroadcast(context, id,
+                new Intent(context, AlarmStore.class).setAction(timer ? TIMER : ALARM).putExtra(EXTRA_ID, id),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private static void armClock(Context context, int id, long when) {
+        AlarmManager manager = context.getSystemService(AlarmManager.class);
+        PendingIntent show = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE);
+        manager.setAlarmClock(new AlarmManager.AlarmClockInfo(when, show), alarmIntent(context, false, id));
+    }
+
+    static synchronized void saveAlarm(Context context, int id, long when) {
+        SharedPreferences store = prefs(context);
+        SharedPreferences.Editor edit = store.edit();
+        if (id == 0) {
+            id = store.getInt("next_id", 1);
+            edit.putInt("next_id", id + 1);
+        } else if (!store.contains(PREFIX + id)) {
+            throw new IllegalStateException("Alarm no longer exists");
+        }
+        armClock(context, id, when);
+        edit.putLong(PREFIX + id, when).apply();
+    }
+
+    static synchronized void deleteAlarm(Context context, int id) {
+        prefs(context).edit().remove(PREFIX + id).apply();
+        context.getSystemService(AlarmManager.class).cancel(alarmIntent(context, false, id));
+    }
+
+    static void startTimer(Context context, long when) {
+        context.getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                when, alarmIntent(context, true, 0));
+        prefs(context).edit().putLong("timer", when).apply();
+    }
+
+    static void stopTimer(Context context) {
+        prefs(context).edit().remove("timer").apply();
+        context.getSystemService(AlarmManager.class).cancel(alarmIntent(context, true, 0));
     }
 
     @Override public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
-        if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
-            context.getSharedPreferences("clock", 0).edit().remove("timer").apply();
-            long next = read(context);
-            if (next > System.currentTimeMillis()) schedule(context, next, false);
+        boolean boot = Intent.ACTION_BOOT_COMPLETED.equals(action);
+        if (boot || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            if (boot) stopTimer(context);
+            else if (timer(context) > SystemClock.elapsedRealtime()) startTimer(context, timer(context));
+            for (Alarm alarm : alarms(context)) {
+                if (alarm.when > System.currentTimeMillis()) armClock(context, alarm.id, alarm.when);
+                else if (boot) deleteAlarm(context, alarm.id);
+            }
             return;
         }
         if (!ALARM.equals(action) && !TIMER.equals(action)) return;
-        context.getSharedPreferences("clock", 0).edit().remove(TIMER.equals(action) ? "timer" : "alarm").apply();
-        NotificationManager manager = context.getSystemService(NotificationManager.class);
-        NotificationChannel channel = new NotificationChannel("alarms", context.getText(R.string.alarm), NotificationManager.IMPORTANCE_HIGH);
-        channel.enableVibration(true);
-        channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM).build());
-        manager.createNotificationChannel(channel);
-        PendingIntent show = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        manager.notify(ALARM.equals(action) ? 1 : 2, new Notification.Builder(context, "alarms")
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setCategory(Notification.CATEGORY_ALARM).setAutoCancel(true).setContentIntent(show)
-                .setContentTitle(context.getText(ALARM.equals(action) ? R.string.alarm : R.string.timer)).build());
+        boolean timer = TIMER.equals(action);
+        if (timer) {
+            long when = timer(context);
+            if (when == 0 || when > SystemClock.elapsedRealtime()) return;
+            stopTimer(context);
+        } else {
+            int id = intent.getIntExtra(EXTRA_ID, 0);
+            if (id == 0) {
+                long previous = prefs(context).getLong("alarm", 0);
+                if (previous == 0 || previous > System.currentTimeMillis()) return;
+                prefs(context).edit().remove("alarm").apply();
+            } else {
+                long when = alarm(context, id);
+                if (when == 0 || when > System.currentTimeMillis()) return;
+                deleteAlarm(context, id);
+            }
+        }
+        context.startForegroundService(new Intent(context, RingingService.class).setAction(RingingService.RING)
+                .putExtra(RingingService.EXTRA_TIMER, timer));
     }
 }

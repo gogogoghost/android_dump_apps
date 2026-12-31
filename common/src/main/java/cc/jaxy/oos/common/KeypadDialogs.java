@@ -138,9 +138,14 @@ public final class KeypadDialogs {
             sheet.input.setSelection(initialText.length());
         }
         Runnable submit = () -> {
-            String value = sheet.input.getText().toString().trim();
+            String value = sheet.input.getText().toString();
+            int variation = inputType & android.text.InputType.TYPE_MASK_VARIATION;
+            boolean password = (inputType & android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT
+                    && (variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    || variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                    || variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD);
             dialog.dismiss();
-            if (onSubmit != null) onSubmit.accept(value);
+            if (onSubmit != null) onSubmit.accept(password ? value : value.trim());
         };
         sheet.input.setOnEditorActionListener((v, actionId, event) -> {
             submit.run();

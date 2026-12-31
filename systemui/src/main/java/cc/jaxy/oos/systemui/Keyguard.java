@@ -11,7 +11,10 @@ import android.os.RemoteException;
 import android.os.ServiceManager;
 import android.os.SystemClock;
 import android.os.SystemProperties;
+import android.telephony.SubscriptionInfo;
+import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -19,6 +22,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import com.android.internal.policy.IKeyguardDismissCallback;
 import com.android.internal.policy.IKeyguardStateCallback;
+import com.android.internal.telephony.ITelephony;
 import com.android.internal.widget.LockPatternUtils;
 import com.android.internal.widget.LockPatternView;
 import java.util.ArrayList;
@@ -32,6 +36,7 @@ import cc.jaxy.oos.systemui.databinding.KeyguardScreenBinding;
 public final class Keyguard {
     private static final String TAG = "KeypadKeyguard";
     private static final String ACTION_LID_STATE_CHANGED = "lineageos.intent.action.LID_STATE_CHANGED";
+    private static final String ACTION_SIM_STATE_CHANGED = "android.intent.action.SIM_STATE_CHANGED";
     private static final String EXTRA_LID_STATE = "lineageos.intent.extra.LID_STATE";
     private static final int LID_ABSENT = -1;
     private static final int LID_CLOSED = 0;
@@ -57,6 +62,10 @@ public final class Keyguard {
     private boolean checking;
     private int credentialQuality;
     private int generation;
+    private int simSlot = -1;
+    private int simState;
+    private String simPuk;
+    private String newSimPin;
     private long starDeadline;
     private int batteryLevel = -1;
     private boolean charging;
@@ -84,6 +93,9 @@ public final class Keyguard {
             int state = stickyLid.getIntExtra(EXTRA_LID_STATE, LID_ABSENT);
             if (state != LID_ABSENT) lidState = state;
         }
+        context.registerReceiver(new BroadcastReceiver() {
+            @Override public void onReceive(Context ignored, Intent intent) { onSimStateChanged(); }
+        }, new IntentFilter(ACTION_SIM_STATE_CHANGED));
     }
 
     private void syncLidFromConfiguration() {
@@ -171,8 +183,8 @@ public final class Keyguard {
             if (showing) render();
             else lock(true);
         } else if (state == LID_OPEN) {
-            if (!showing || switching || simLocked()) return;
-            if (!credentials.isSecure(user)) unlock();
+            if (!showing || switching) return;
+            if (!isSecure()) unlock();
             else render();
         }
     }
@@ -182,11 +194,38 @@ public final class Keyguard {
     public boolean isSecure() { return credentials.isSecure(user) || simLocked(); }
 
     private boolean simLocked() {
-        if (!context.getPackageManager().hasSystemFeature("android.hardware.telephony")) return false;
+        return findLockedSim() != -1;
+    }
+
+    private int findLockedSim() {
+        if (!context.getPackageManager().hasSystemFeature("android.hardware.telephony")) return -1;
         TelephonyManager manager = context.getSystemService(TelephonyManager.class);
-        if (manager == null) return false;
-        int state = manager.getSimState();
-        return state == TelephonyManager.SIM_STATE_PIN_REQUIRED || state == TelephonyManager.SIM_STATE_PUK_REQUIRED;
+        if (manager == null) return -1;
+        for (int slot = 0; slot < manager.getPhoneCount(); slot++) {
+            int state = manager.getSimState(slot);
+            if (state == TelephonyManager.SIM_STATE_PIN_REQUIRED || state == TelephonyManager.SIM_STATE_PUK_REQUIRED) {
+                return slot;
+            }
+        }
+        return -1;
+    }
+
+    private void onSimStateChanged() {
+        int slot = findLockedSim();
+        if (!showing) {
+            if (slot != -1) lock(true);
+            return;
+        }
+        TelephonyManager manager = context.getSystemService(TelephonyManager.class);
+        int state = slot == -1 ? TelephonyManager.SIM_STATE_UNKNOWN : manager.getSimState(slot);
+        if (slot == simSlot && state == simState) return;
+        if (simSlot != -1 && slot == -1 && !credentials.isSecure(user) && !switching
+                && !isLidClosed()) {
+            unlock();
+        } else {
+            reportState();
+            render();
+        }
     }
 
     public void onSystemReady() {
@@ -318,24 +357,39 @@ public final class Keyguard {
         }
         binding = KeyguardScreenBinding.inflate(inflater);
         credentialQuality = credentials.getActivePasswordQuality(user);
+        simSlot = findLockedSim();
+        TelephonyManager manager = context.getSystemService(TelephonyManager.class);
+        simState = simSlot == -1 ? TelephonyManager.SIM_STATE_UNKNOWN : manager.getSimState(simSlot);
+        simPuk = null;
+        newSimPin = null;
         String datePattern = android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEE MMMd");
         binding.date.setFormat12Hour(datePattern);
         binding.date.setFormat24Hour(datePattern);
-        boolean secured = credentials.isSecure(user);
+        boolean secured = credentials.isSecure(user) || simSlot != -1;
         boolean coverClosed = hasPhysicalLid() && isLidClosed();
         binding.actions.getRoot().setVisibility(coverClosed ? View.GONE : View.VISIBLE);
         binding.actions.getRoot().setBackgroundColor(0);
-        binding.actions.left.setVisibility(!coverClosed && !secured ? View.VISIBLE : View.INVISIBLE);
+        binding.actions.left.setVisibility(!coverClosed ? View.VISIBLE : View.INVISIBLE);
         binding.actions.center.setVisibility(!coverClosed && secured ? View.VISIBLE : View.INVISIBLE);
         binding.actions.right.setVisibility(!coverClosed && secured ? View.VISIBLE : View.INVISIBLE);
         binding.actions.right.setText(R.string.clear);
         binding.actions.right.setOnClickListener(view -> clearInput());
         unlockButton().setText(R.string.unlock);
+        if (secured) {
+            binding.actions.left.setText(R.string.emergency_dial);
+            binding.actions.left.setOnClickListener(view -> openEmergencyDialer());
+        }
         if (coverClosed) {
             binding.prompt.setText(isFlip() ? R.string.flip_to_unlock : R.string.slide_to_unlock);
-        } else if (simLocked() || switching) {
+        } else if (switching) {
             binding.prompt.setText(R.string.keypad_locked);
             unlockButton().setEnabled(false);
+        } else if (simSlot != -1) {
+            showSimPrompt();
+            binding.credential.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+            binding.credential.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8)});
+            binding.credential.setShowSoftInputOnFocus(false);
+            binding.credential.setVisibility(View.VISIBLE);
         } else if (!secured) {
             binding.prompt.setText(R.string.keypad_locked);
         } else if (credentialQuality == DevicePolicyManager.PASSWORD_QUALITY_SOMETHING) {
@@ -350,7 +404,8 @@ public final class Keyguard {
         }
         unlockButton().setOnClickListener(view -> {
             if (coverClosed) return;
-            if (pattern != null) submitPattern(cells);
+            if (simSlot != -1) submitSimCode();
+            else if (pattern != null) submitPattern(cells);
             else if (secured) submitPassword();
             else if (context.getPackageManager().hasSystemFeature("android.hardware.touchscreen")
                     && view.isInTouchMode()) unlock();
@@ -363,7 +418,115 @@ public final class Keyguard {
     }
 
     private android.widget.Button unlockButton() {
-        return credentials.isSecure(user) ? binding.actions.center : binding.actions.left;
+        return credentials.isSecure(user) || simSlot != -1 ? binding.actions.center : binding.actions.left;
+    }
+
+    private void openEmergencyDialer() {
+        Intent dial = new Intent("com.android.phone.EmergencyDialer.DIAL").setPackage("com.android.phone")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+        try { context.startActivity(dial); }
+        catch (android.content.ActivityNotFoundException | SecurityException e) {
+            Log.w(TAG, "Emergency dialer unavailable", e);
+        }
+    }
+
+    private void showSimPrompt() {
+        int message = R.string.sim_enter_pin;
+        if (simState == TelephonyManager.SIM_STATE_PUK_REQUIRED) {
+            if (simPuk == null) message = R.string.sim_enter_puk;
+            else if (newSimPin == null) message = R.string.sim_enter_new_pin;
+            else message = R.string.sim_confirm_new_pin;
+        }
+        binding.prompt.setText(context.getString(message, simSlot + 1));
+    }
+
+    private void submitSimCode() {
+        if (checking) return;
+        String code = binding.credential.getText().toString();
+        binding.credential.setText("");
+        boolean enteringPuk = simState == TelephonyManager.SIM_STATE_PUK_REQUIRED && simPuk == null;
+        if (!(enteringPuk ? code.matches("[0-9]{8}") : code.matches("[0-9]{4,8}"))) {
+            binding.prompt.setText(enteringPuk ? R.string.sim_invalid_puk : R.string.sim_invalid_pin);
+            return;
+        }
+        if (enteringPuk) {
+            simPuk = code;
+            showSimPrompt();
+            return;
+        }
+        if (simPuk != null && newSimPin == null) {
+            newSimPin = code;
+            showSimPrompt();
+            return;
+        }
+        if (newSimPin != null && !newSimPin.equals(code)) {
+            newSimPin = null;
+            binding.prompt.setText(R.string.sim_pin_mismatch);
+            return;
+        }
+        String puk = simPuk;
+        simPuk = null;
+        newSimPin = null;
+        checking = true;
+        binding.credential.setEnabled(false);
+        binding.prompt.setText(R.string.sim_checking);
+        int slot = simSlot;
+        int expectedGeneration = generation;
+        worker.execute(() -> {
+            int[] result = null;
+            try {
+                int subId = getSimSubscriptionId(slot);
+                ITelephony phone = ITelephony.Stub.asInterface(ServiceManager.getService(Context.TELEPHONY_SERVICE));
+                if (phone != null && subId >= 0) {
+                    result = puk == null ? phone.supplyPinReportResultForSubscriber(subId, code)
+                            : phone.supplyPukReportResultForSubscriber(subId, puk, code);
+                }
+            } catch (RemoteException | SecurityException e) {
+                Log.w(TAG, "Could not submit SIM credential", e);
+            }
+            int[] response = result;
+            shell.post(() -> onSimUnlockResult(expectedGeneration, response));
+        });
+    }
+
+    private int getSimSubscriptionId(int slot) {
+        SubscriptionManager manager = context.getSystemService(SubscriptionManager.class);
+        SubscriptionInfo active = manager == null ? null : manager.getActiveSubscriptionInfoForSimSlotIndex(slot);
+        if (active != null) return active.getSubscriptionId();
+        try {
+            int[] subscriptions = (int[]) SubscriptionManager.class.getMethod("getSubId", int.class).invoke(null, slot);
+            if (subscriptions != null && subscriptions.length > 0 && subscriptions[0] >= 0) return subscriptions[0];
+        } catch (ReflectiveOperationException | SecurityException ignored) { }
+        return -1;
+    }
+
+    private void onSimUnlockResult(int expectedGeneration, int[] result) {
+        if (expectedGeneration != generation || binding == null) return;
+        onSimStateChanged();
+        if (expectedGeneration != generation) return;
+        if (result != null && result.length > 0 && result[0] == 0) {
+            binding.getRoot().postDelayed(() -> {
+                if (expectedGeneration == generation) {
+                    onSimStateChanged();
+                    if (expectedGeneration == generation) resetSimInput(R.string.sim_waiting);
+                }
+            }, 2500);
+        } else if (result != null && result.length > 1 && result[0] == 1 && result[1] >= 0) {
+            resetSimInput(context.getString(R.string.sim_wrong_code, result[1]));
+        } else {
+            resetSimInput(R.string.sim_error);
+        }
+    }
+
+    private void resetSimInput(int message) {
+        resetSimInput(context.getText(message));
+    }
+
+    private void resetSimInput(CharSequence message) {
+        checking = false;
+        binding.credential.setEnabled(true);
+        binding.credential.requestFocus();
+        binding.prompt.setText(message);
     }
 
     private void clearInput() {
@@ -405,10 +568,11 @@ public final class Keyguard {
         boolean command = confirm || left || back || pattern != null && digit || star;
         if (!command) return false;
         if (event.getAction() != KeyEvent.ACTION_UP || event.isCanceled()) return true;
-        if (simLocked() || switching) return true;
-        if (confirm || left) unlockButton().performClick();
+        if (switching) return true;
+        if (left) binding.actions.left.performClick();
+        else if (confirm) unlockButton().performClick();
         else if (back) clearInput();
-        else if (star && credentials.isSecure(user)) backspaceInput();
+        else if (star && (credentials.isSecure(user) || simSlot != -1)) backspaceInput();
         else if (pattern != null && digit) addCell(key - KeyEvent.KEYCODE_1);
         else if (SystemClock.uptimeMillis() <= starDeadline && !isSecure()) unlock();
         return true;

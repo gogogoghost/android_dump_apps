@@ -195,6 +195,11 @@ public final class MainActivity extends KeyActivity {
                 .putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, getPackageName()));
     }
 
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(request, permissions, grants);
+        if (request == 1 && allowed(Manifest.permission.CALL_PHONE)) call();
+    }
+
     @Override public void onBackPressed() { back(); }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {

@@ -21,6 +21,22 @@
     <string name="delete">Delete contact</string>
     <string name="confirm">Delete %1$s and all their numbers?</string>
     <string name="create">New contact</string>
+    <string name="import_sim">Import SIM contacts</string>
+    <string name="no_sim">No active SIM card</string>
+    <string name="sim_label">SIM %1$d · %2$s</string>
+    <string name="import_sim_confirm">Copy new contacts from %1$s to this phone?</string>
+    <string name="import_sim_result">Contacts imported: %1$d</string>
+    <string name="import_sim_failed">Could not import SIM contacts</string>
+    <string name="export_vcard">Export vCard</string>
+    <string name="export_all">Export all contacts</string>
+    <string name="export_choose_destination">Choose where to save the vCard.</string>
+    <string name="export_in_progress">Exporting contacts…</string>
+    <string name="export_no_picker">No file picker available</string>
+    <string name="export_failed">Could not export contacts</string>
+    <plurals name="export_success">
+        <item quantity="one">Exported %d contact</item>
+        <item quantity="other">Exported %d contacts</item>
+    </plurals>
     <string name="name">Name</string>
     <string name="number_index">Phone %1$d</string>
     <string name="add_number">Add number</string>

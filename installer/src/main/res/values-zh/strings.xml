@@ -9,6 +9,7 @@
     <string name="loading_apk">正在读取安装包…</string>
     <string name="installing">正在安装…</string>
     <string name="uninstalling">正在卸载…</string>
+    <string name="operation_in_progress">正在处理另一个安装包</string>
     <string name="badge_new">新应用</string>
     <string name="badge_update">更新应用</string>
     <string name="badge_remove">移除应用</string>

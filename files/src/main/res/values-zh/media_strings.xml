@@ -1,0 +1,9 @@
+<resources>
+    <string name="media_viewer_title">媒体</string>
+    <string name="media_loading">正在打开…</string>
+    <string name="media_open_failed">无法打开此文件。</string>
+    <string name="media_play">播放</string>
+    <string name="media_pause">暂停</string>
+    <string name="media_audio_hint">按左右方向键跳转 10 秒</string>
+    <string name="media_position">%1$s / %2$s</string>
+</resources>

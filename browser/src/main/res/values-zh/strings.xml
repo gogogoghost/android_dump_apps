@@ -39,4 +39,8 @@
     <string name="section_bookmarks">书签</string>
     <string name="section_history">最近浏览</string>
     <string name="delete_bookmark">删除书签</string>
+    <string name="download">下载</string>
+    <string name="download_started">正在下载到下载文件夹</string>
+    <string name="download_failed">无法下载此文件</string>
+    <string name="loading_stopped">已停止加载</string>
 </resources>

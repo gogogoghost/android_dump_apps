@@ -21,6 +21,19 @@
     <string name="delete">删除联系人</string>
     <string name="confirm">删除 %1$s 和此联系人的全部号码？</string>
     <string name="create">新建联系人</string>
+    <string name="import_sim">导入 SIM 卡联系人</string>
+    <string name="no_sim">没有可用的 SIM 卡</string>
+    <string name="sim_label">SIM 卡 %1$d · %2$s</string>
+    <string name="import_sim_confirm">将 %1$s 中的新联系人复制到本机？</string>
+    <string name="import_sim_result">已导入 %1$d 位联系人</string>
+    <string name="import_sim_failed">无法导入 SIM 卡联系人</string>
+    <string name="export_vcard">导出 vCard</string>
+    <string name="export_all">导出全部联系人</string>
+    <string name="export_choose_destination">请选择 vCard 保存位置。</string>
+    <string name="export_in_progress">正在导出联系人…</string>
+    <string name="export_no_picker">没有可用的文件选择器</string>
+    <string name="export_failed">无法导出联系人</string>
+    <plurals name="export_success"><item quantity="other">已导出 %d 位联系人</item></plurals>
     <string name="name">姓名</string>
     <string name="number_index">号码 %1$d</string>
     <string name="add_number">添加号码</string>

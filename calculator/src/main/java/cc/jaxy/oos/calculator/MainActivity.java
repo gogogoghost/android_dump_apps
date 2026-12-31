@@ -1,5 +1,7 @@
 package cc.jaxy.oos.calculator;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.widget.Button;
@@ -10,6 +12,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONException;
 import cc.jaxy.oos.calculator.databinding.CalcKeyBinding;
 import cc.jaxy.oos.calculator.databinding.CalculatorBinding;
 import cc.jaxy.oos.common.KeyActivity;
@@ -33,6 +37,7 @@ public final class MainActivity extends KeyActivity {
         binding = CalculatorBinding.inflate(getLayoutInflater());
         bindActions(binding.actions);
         setContentView(binding.getRoot());
+        readHistory();
         if (state != null) {
             entry = state.getString("entry", "");
             completed = state.getString("completed", "");
@@ -82,9 +87,44 @@ public final class MainActivity extends KeyActivity {
     private void operationMenu() {
         options(R.string.operation,
                 new int[]{R.string.op_add, R.string.op_sub, R.string.op_mul, R.string.op_div,
-                        R.string.op_percent, R.string.history, R.string.clear},
+                        R.string.op_percent, R.string.history, R.string.copy_value, R.string.clear, R.string.key_help},
                 () -> apply(0), () -> apply(1), () -> apply(2), () -> apply(3),
-                this::applyPercent, this::showHistory, this::clear);
+                this::applyPercent, this::showHistory, this::copyValue, this::clear, this::showKeyHelp);
+    }
+
+    private void showKeyHelp() {
+        confirm(getText(R.string.key_help), getText(R.string.key_help_text),
+                getText(cc.jaxy.oos.common.R.string.keypad_back), null, null, false);
+    }
+
+    private void copyValue() {
+        if (entry.isEmpty() || "-".equals(entry)) return;
+        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(getText(R.string.app_name), entry));
+        notice(R.string.copied);
+    }
+
+    private void readHistory() {
+        String stored = getSharedPreferences("calculator", MODE_PRIVATE).getString("history", "[]");
+        try {
+            JSONArray entries = new JSONArray(stored);
+            for (int index = 0; index < Math.min(10, entries.length()); index++) {
+                JSONArray row = entries.getJSONArray(index);
+                historyExpr.addLast(row.getString(0));
+                historyVal.addLast(row.getString(1));
+            }
+        } catch (JSONException exception) {
+            historyExpr.clear();
+            historyVal.clear();
+        }
+    }
+
+    private void writeHistory() {
+        JSONArray entries = new JSONArray();
+        java.util.Iterator<String> values = historyVal.iterator();
+        for (String expression : historyExpr) {
+            entries.put(new JSONArray().put(expression).put(values.next()));
+        }
+        getSharedPreferences("calculator", MODE_PRIVATE).edit().putString("history", entries.toString()).apply();
     }
 
     private void applyPercent() {
@@ -96,7 +136,6 @@ public final class MainActivity extends KeyActivity {
                 pct = accumulator.multiply(pct, PRECISION);
             }
             entry = format(pct);
-            result = false;
             render();
         } catch (NumberFormatException | ArithmeticException exception) {
             notice(R.string.invalid);
@@ -176,6 +215,7 @@ public final class MainActivity extends KeyActivity {
                     historyExpr.removeLast();
                     historyVal.removeLast();
                 }
+                writeHistory();
             }
             render();
         } catch (NumberFormatException | ArithmeticException exception) {
@@ -199,6 +239,7 @@ public final class MainActivity extends KeyActivity {
     }
 
     private void toggleSign() {
+        if (result && "0".equals(entry)) return;
         if (entry.isEmpty() || "0".equals(entry)) {
             entry = "-";
         } else if ("-".equals(entry)) {
@@ -208,7 +249,6 @@ public final class MainActivity extends KeyActivity {
         } else {
             entry = "-" + entry;
         }
-        result = false;
         render();
     }
 

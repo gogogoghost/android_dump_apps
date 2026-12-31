@@ -5,6 +5,7 @@
     <string name="battery">%1$d%%</string>
     <string name="clear">Clear</string>
     <string name="quick_controls">Quick controls</string>
+    <string name="quick_controls_short">Controls</string>
     <string name="qs_wifi">Wi-Fi: %1$s</string>
     <string name="qs_mobile_data">Mobile data: %1$s</string>
     <string name="qs_bluetooth">Bluetooth: %1$s</string>
@@ -26,6 +27,18 @@
     <string name="enter_pattern">Enter pattern with keys 1–9</string>
     <string name="wrong_credential">Try again</string>
     <string name="locked_out">Try again in %1$d s</string>
+    <string name="emergency_dial">Emergency</string>
+    <string name="sim_enter_pin">SIM %1$d PIN</string>
+    <string name="sim_enter_puk">SIM %1$d PUK</string>
+    <string name="sim_enter_new_pin">New SIM %1$d PIN</string>
+    <string name="sim_confirm_new_pin">Confirm SIM %1$d PIN</string>
+    <string name="sim_invalid_pin">Enter a 4–8 digit PIN</string>
+    <string name="sim_invalid_puk">Enter the 8-digit PUK</string>
+    <string name="sim_pin_mismatch">PINs differ. Enter a new PIN.</string>
+    <string name="sim_checking">Checking SIM…</string>
+    <string name="sim_waiting">Waiting for SIM status</string>
+    <string name="sim_wrong_code">Incorrect code. Attempts left: %1$d</string>
+    <string name="sim_error">Couldn’t verify the SIM code</string>
     <string name="power_menu">Power</string>
     <string name="power_off">Power off</string>
     <string name="restart">Restart</string>

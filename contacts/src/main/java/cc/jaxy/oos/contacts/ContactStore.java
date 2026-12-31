@@ -6,15 +6,19 @@ import android.content.ContentUris;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.ContactsContract;
+import android.provider.ContactsContract.CommonDataKinds.Email;
 import android.provider.ContactsContract.CommonDataKinds.Phone;
 import android.provider.ContactsContract.CommonDataKinds.StructuredName;
 import android.provider.ContactsContract.Contacts;
 import android.provider.ContactsContract.Data;
 import android.provider.ContactsContract.RawContacts;
+import android.telephony.PhoneNumberUtils;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 final class ContactStore {
     static final class Contact {
@@ -25,6 +29,7 @@ final class ContactStore {
         String searchName;
         String keypadName;
         String initials;
+        String keypadInitials;
 
         Contact(Cursor cursor) {
             id = cursor.getLong(0);
@@ -38,12 +43,14 @@ final class ContactStore {
         final String value;
         final int type;
         final String label;
+        final String normalized;
 
         Number(Cursor cursor) {
             id = cursor.getLong(0);
             value = ContactStore.value(cursor, 1);
             type = cursor.getInt(2);
             label = cursor.getString(3);
+            normalized = PhoneNumberUtils.normalizeNumber(value);
         }
     }
 
@@ -97,6 +104,54 @@ final class ContactStore {
             while (numbers.moveToNext()) appendNumber(person, numbers);
         }
         return person;
+    }
+
+    int importSim(int subscriptionId) throws Exception {
+        Uri sim = Uri.parse("content://icc/adn/subId/" + subscriptionId);
+        Set<String> existing = new HashSet<>();
+        for (Contact contact : list()) {
+            for (Number number : contact.numbers) existing.add(number.normalized);
+        }
+        ArrayList<ContentProviderOperation> batch = new ArrayList<>();
+        int added = 0;
+        try (Cursor entries = query(sim, null, null, null, null)) {
+            int nameColumn = entries.getColumnIndexOrThrow("name");
+            int numberColumn = entries.getColumnIndexOrThrow("number");
+            int emailColumn = entries.getColumnIndex("emails");
+            while (entries.moveToNext()) {
+                String number = value(entries, numberColumn).trim();
+                String normalized = PhoneNumberUtils.normalizeNumber(number);
+                if (normalized.isEmpty() || !existing.add(normalized)) continue;
+                int rawIndex = batch.size();
+                batch.add(ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
+                        .withValue(RawContacts.ACCOUNT_NAME, null).withValue(RawContacts.ACCOUNT_TYPE, null)
+                        .withYieldAllowed(true).build());
+                String name = value(entries, nameColumn).trim();
+                if (!name.isEmpty()) {
+                    batch.add(importData(rawIndex, StructuredName.CONTENT_ITEM_TYPE)
+                            .withValue(StructuredName.DISPLAY_NAME, name).build());
+                }
+                batch.add(importData(rawIndex, Phone.CONTENT_ITEM_TYPE)
+                        .withValue(Phone.NUMBER, number).withValue(Phone.TYPE, Phone.TYPE_MOBILE).build());
+                if (emailColumn >= 0) {
+                    for (String email : value(entries, emailColumn).split(",")) {
+                        String address = email.trim();
+                        if (!address.isEmpty()) {
+                            batch.add(importData(rawIndex, Email.CONTENT_ITEM_TYPE)
+                                    .withValue(Email.ADDRESS, address).withValue(Email.TYPE, Email.TYPE_OTHER).build());
+                        }
+                    }
+                }
+                added++;
+            }
+        }
+        if (!batch.isEmpty()) resolver.applyBatch(ContactsContract.AUTHORITY, batch);
+        return added;
+    }
+
+    private static ContentProviderOperation.Builder importData(int rawIndex, String type) {
+        return ContentProviderOperation.newInsert(Data.CONTENT_URI).withValue(Data.MIMETYPE, type)
+                .withValueBackReference(Data.RAW_CONTACT_ID, rawIndex);
     }
 
     private static void appendNumber(Contact person, Cursor cursor) {

@@ -1,7 +1,10 @@
 package cc.jaxy.oos.launcher;
 
 import android.content.ComponentName;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ResolveInfo;
@@ -12,6 +15,7 @@ import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.LruCache;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -55,23 +59,41 @@ public final class MainActivity extends KeyActivity {
     private Tiles adapter;
     private int selection;
     private int movingIndex = -1;
+    private int moveStartIndex;
+    private boolean appsStale = true;
+    private boolean loadingApps;
+    private int appsGeneration;
     private boolean longPound;
     private boolean torchOn;
     private String torchCameraId;
     private CameraManager.TorchCallback torchCallback;
     private Bitmap wallpaperBitmap;
     private int loadedWallpaperVersion = -1;
-    private final Map<String, android.graphics.drawable.Drawable> appIconCache = new HashMap<>();
+    private final LruCache<String, android.graphics.drawable.Drawable> appIconCache = new LruCache<>(32);
+    private final BroadcastReceiver packageChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            appsStale = true;
+            appsGeneration++;
+            appIconCache.evictAll();
+            if (grid != null && movingIndex < 0) refreshGrid();
+        }
+    };
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         initTorch();
+        IntentFilter packages = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+        packages.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        packages.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        packages.addDataScheme("package");
+        registerReceiver(packageChanges, packages);
         if (state != null) selection = state.getInt("selection");
         if (state != null && state.getBoolean("grid")) showMenu();
         else showStandby();
     }
 
     @Override protected void onDestroy() {
+        unregisterReceiver(packageChanges);
         CameraManager cm = getSystemService(CameraManager.class);
         if (cm != null && torchCallback != null) cm.unregisterTorchCallback(torchCallback);
         if (wallpaperBitmap != null) {
@@ -332,7 +354,7 @@ public final class MainActivity extends KeyActivity {
     private void updateGridCounter(int pos) {
         if (grid == null) return;
         if (gridApps.isEmpty()) {
-            grid.counter.setText("");
+            grid.counter.setText(loadingApps ? getText(R.string.loading_apps) : "");
         } else {
             int clamped = Math.max(0, Math.min(pos, gridApps.size() - 1));
             grid.counter.setText((clamped + 1) + "/" + gridApps.size());
@@ -341,9 +363,39 @@ public final class MainActivity extends KeyActivity {
 
     private void refreshGrid() {
         if (grid == null) return;
-        appIconCache.clear();
-        gridApps = installedApps();
-        selection = Math.max(0, Math.min(selection, Math.max(0, gridApps.size() - 1)));
+        renderGrid();
+        if (!appsStale || loadingApps) return;
+        loadingApps = true;
+        updateGridCounter(selection);
+        int generation = appsGeneration;
+        work(this::installedApps, apps -> {
+            loadingApps = false;
+            if (generation != appsGeneration) {
+                if (grid != null && movingIndex < 0) refreshGrid();
+                return;
+            }
+            if (movingIndex >= 0) return;
+            ComponentName focused = selection < gridApps.size() ? componentOf(gridApps.get(selection)) : null;
+            gridApps = apps;
+            appsStale = false;
+            if (focused != null) {
+                for (int i = 0; i < apps.size(); i++) {
+                    if (focused.equals(componentOf(apps.get(i)))) {
+                        selection = i;
+                        break;
+                    }
+                }
+            }
+            if (grid != null) renderGrid();
+        }, () -> {
+            loadingApps = false;
+            updateGridCounter(selection);
+            notice(cc.jaxy.oos.common.R.string.keypad_unavailable);
+        });
+    }
+
+    private void renderGrid() {
+        if (!gridApps.isEmpty()) selection = Math.max(0, Math.min(selection, gridApps.size() - 1));
         boolean isList = LauncherPrefs.isListLayout(this);
         float d = getResources().getDisplayMetrics().density;
         grid.grid.setNumColumns(isList ? 1 : GRID_COLS);
@@ -353,13 +405,12 @@ public final class MainActivity extends KeyActivity {
         int vPad = Math.round(4 * d);
         grid.grid.setPadding(hPad, vPad, hPad, vPad);
         grid.title.setText(R.string.menu);
-        grid.grid.setAdapter(adapter);
         adapter.notifyDataSetChanged();
         updateGridCounter(selection);
-        softKeys(R.string.options, () -> showAppOptions(gridApps), R.string.open,
+        softKeys(R.string.options, gridApps.isEmpty() ? null : () -> showAppOptions(gridApps), R.string.open,
                 gridApps.isEmpty() ? null : () -> launch(gridApps, selectedPosition()),
                 cc.jaxy.oos.common.R.string.keypad_back, this::onBackPressed);
-        if (!grid.getRoot().isInTouchMode()) {
+        if (!gridApps.isEmpty() && !grid.getRoot().isInTouchMode()) {
             grid.grid.requestFocus();
             grid.grid.setSelection(selection);
         }
@@ -376,9 +427,11 @@ public final class MainActivity extends KeyActivity {
                 || customCamera && app.activityInfo.packageName.equals("com.android.camera2"));
         Map<String, Integer> savedRank = loadSavedOrder();
         Collator collator = Collator.getInstance();
+        for (ResolveInfo app : result) app.nonLocalizedLabel = app.loadLabel(getPackageManager());
         result.sort(Comparator
                 .comparingInt((ResolveInfo app) -> {
-                    Integer rank = savedRank.get(app.activityInfo.packageName);
+                    Integer rank = savedRank.get(componentOf(app).flattenToShortString());
+                    if (rank == null) rank = savedRank.get(app.activityInfo.packageName);
                     return rank != null ? rank : 1000 + defaultPriority(app);
                 })
                 .thenComparing(app -> app.loadLabel(getPackageManager()).toString(), collator));
@@ -401,7 +454,7 @@ public final class MainActivity extends KeyActivity {
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < gridApps.size(); i++) {
             if (i > 0) out.append(',');
-            out.append(gridApps.get(i).activityInfo.packageName);
+            out.append(componentOf(gridApps.get(i)).flattenToShortString());
         }
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         prefs.edit().putString(KEY_ORDER, out.toString()).apply();
@@ -417,7 +470,11 @@ public final class MainActivity extends KeyActivity {
         if (position < 0 || position >= apps.size()) return;
         ResolveInfo app = apps.get(position);
         selection = position;
-        open(Intent.makeMainActivity(new ComponentName(app.activityInfo.packageName, app.activityInfo.name)));
+        open(Intent.makeMainActivity(componentOf(app)));
+    }
+
+    private static ComponentName componentOf(ResolveInfo app) {
+        return new ComponentName(app.activityInfo.packageName, app.activityInfo.name);
     }
 
     private int selectedPosition() {
@@ -469,6 +526,7 @@ public final class MainActivity extends KeyActivity {
     private void startMove(int position) {
         if (grid == null || position < 0 || position >= gridApps.size()) return;
         moveBackup = new ArrayList<>(gridApps);
+        moveStartIndex = position;
         movingIndex = position;
         selection = position;
         CharSequence label = gridApps.get(position).loadLabel(getPackageManager());
@@ -493,6 +551,7 @@ public final class MainActivity extends KeyActivity {
     private void finishMove() {
         if (movingIndex < 0) return;
         saveOrder();
+        if (loadingApps) appsGeneration++;
         movingIndex = -1;
         moveBackup = null;
         notice(R.string.order_saved);
@@ -505,12 +564,8 @@ public final class MainActivity extends KeyActivity {
         movingIndex = -1;
         moveBackup = null;
         if (grid != null) {
-            grid.title.setText(R.string.menu);
-            adapter.notifyDataSetChanged();
-            softKeys(R.string.options, () -> showAppOptions(gridApps), R.string.open,
-                    gridApps.isEmpty() ? null : () -> launch(gridApps, selectedPosition()),
-                    cc.jaxy.oos.common.R.string.keypad_back, this::onBackPressed);
-            grid.grid.setSelection(Math.max(0, Math.min(selection, Math.max(0, gridApps.size() - 1))));
+            selection = moveStartIndex;
+            refreshGrid();
         }
     }
 
@@ -631,17 +686,24 @@ public final class MainActivity extends KeyActivity {
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
                 if (event.getRepeatCount() == 0) longPound = false;
                 else if (!longPound) { longPound = true; toggleSilentMode(); }
+            } else if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled() && !longPound) {
+                startDialing("#");
             }
             return true;
         }
-        if (standby != null && event.getKeyCode() >= KeyEvent.KEYCODE_0 && event.getKeyCode() <= KeyEvent.KEYCODE_9) {
+        if (standby != null && (event.getKeyCode() == KeyEvent.KEYCODE_STAR
+                || (event.getKeyCode() >= KeyEvent.KEYCODE_0 && event.getKeyCode() <= KeyEvent.KEYCODE_9))) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-                String digit = Integer.toString(event.getKeyCode() - KeyEvent.KEYCODE_0);
-                open(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", digit, null)).setPackage(PREFIX + "phone"));
+                startDialing(event.getKeyCode() == KeyEvent.KEYCODE_STAR ? "*"
+                        : Integer.toString(event.getKeyCode() - KeyEvent.KEYCODE_0));
             }
             return true;
         }
         return (grid != null && KeyNavigation.moveGrid(grid.grid, event)) || super.dispatchKeyEvent(event);
+    }
+
+    private void startDialing(String number) {
+        open(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)).setPackage(PREFIX + "phone"));
     }
 
     private final class Tiles extends BaseAdapter {
@@ -695,7 +757,7 @@ public final class MainActivity extends KeyActivity {
                 iconView.setBackgroundTintList(null);
                 iconView.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                 iconView.clearColorFilter();
-                String pkg = app.activityInfo.packageName + ":" + iconDp;
+                String pkg = componentOf(app).flattenToShortString() + ":" + iconDp;
                 android.graphics.drawable.Drawable icon = appIconCache.get(pkg);
                 if (icon == null) {
                     icon = AppIcons.renderAppIcon(MainActivity.this, app, iconDp, isList ? 6f : 9f);

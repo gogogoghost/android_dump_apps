@@ -8,9 +8,13 @@ import android.os.Bundle;
 import android.provider.Telephony;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
+import android.util.Patterns;
 import android.view.KeyEvent;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
 import cc.jaxy.oos.common.KeyActivity;
 import cc.jaxy.oos.messages.databinding.MessageReaderBinding;
 
@@ -18,6 +22,8 @@ public final class MessageActivity extends KeyActivity {
     private long messageId = -1;
     private String sender;
     private String displaySender;
+    private String text;
+    private boolean sendFailed;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -26,6 +32,8 @@ public final class MessageActivity extends KeyActivity {
         setContentView(binding.getRoot());
         messageId = getIntent().getLongExtra("id", -1);
         sender = getIntent().getStringExtra("sender");
+        text = getIntent().getStringExtra("body");
+        sendFailed = getIntent().getIntExtra("type", 0) == Telephony.Sms.MESSAGE_TYPE_FAILED;
         boolean alreadyMarked = getIntent().getBooleanExtra("already_marked_read", false);
         if (!alreadyMarked && messageId >= 0) {
             markAsReadAsync();
@@ -35,12 +43,13 @@ public final class MessageActivity extends KeyActivity {
         displaySender = getIntent().getStringExtra("display_sender");
         if (TextUtils.isEmpty(displaySender)) displaySender = sender;
         binding.sender.setText(TextUtils.isEmpty(displaySender) ? getText(R.string.unknown_sender) : displaySender);
-        binding.body.setText(getIntent().getStringExtra("body"));
+        binding.body.setText(text);
         long date = getIntent().getLongExtra("date", 0);
-        binding.date.setText(DateUtils.formatDateTime(this, date, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME));
+        String time = DateUtils.formatDateTime(this, date, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME);
+        binding.date.setText(sendFailed ? getString(R.string.send_failed) + " · " + time : time);
         binding.scroll.requestFocus();
         softKeys(cc.jaxy.oos.common.R.string.keypad_options, this::showOptions,
-                R.string.reply, TextUtils.isEmpty(sender) ? null : this::reply,
+                sendFailed ? R.string.retry_send : R.string.reply, TextUtils.isEmpty(sender) ? null : this::reply,
                 cc.jaxy.oos.common.R.string.keypad_back, this::finish);
     }
 
@@ -48,7 +57,7 @@ public final class MessageActivity extends KeyActivity {
         List<CharSequence> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
         if (!TextUtils.isEmpty(sender)) {
-            labels.add(getText(R.string.reply));
+            labels.add(getText(sendFailed ? R.string.retry_send : R.string.reply));
             actions.add(this::reply);
             labels.add(getText(R.string.call_sender));
             actions.add(() -> open(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", sender, null))));
@@ -56,6 +65,18 @@ public final class MessageActivity extends KeyActivity {
                 labels.add(getText(R.string.save_contact));
                 actions.add(() -> open(new Intent().setClassName("cc.jaxy.oos.contacts",
                         "cc.jaxy.oos.contacts.EditorActivity").putExtra("phone", sender)));
+            }
+        }
+        if (!TextUtils.isEmpty(text)) {
+            labels.add(getText(R.string.forward));
+            actions.add(() -> open(new Intent(this, ComposeActivity.class)
+                    .putExtra(MessageDrafts.EXTRA_KEY, MessageDrafts.fromText(this, text))));
+            Set<String> links = new LinkedHashSet<>();
+            Matcher matcher = Patterns.WEB_URL.matcher(text);
+            while (matcher.find()) links.add(matcher.group());
+            if (!links.isEmpty()) {
+                labels.add(getText(R.string.open_link));
+                actions.add(() -> chooseLink(links));
             }
         }
         if (messageId >= 0) {
@@ -108,7 +129,25 @@ public final class MessageActivity extends KeyActivity {
     }
 
     private void reply() {
-        if (!TextUtils.isEmpty(sender)) open(new Intent(this, ComposeActivity.class).putExtra("address", sender));
+        if (TextUtils.isEmpty(sender)) return;
+        Intent compose = new Intent(this, ComposeActivity.class).putExtra("address", sender);
+        if (sendFailed) compose.putExtra("body", text);
+        open(compose);
+    }
+
+    private void chooseLink(Set<String> links) {
+        List<CharSequence> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        for (String link : links) {
+            Uri target = Uri.parse(link).normalizeScheme();
+            if (target.getScheme() == null) target = Uri.parse("https://" + link);
+            if (!"https".equals(target.getScheme()) && !"http".equals(target.getScheme())) continue;
+            Uri url = target;
+            labels.add(link);
+            actions.add(() -> open(new Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE)));
+        }
+        if (!labels.isEmpty()) options(R.string.open_link,
+                labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {

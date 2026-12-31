@@ -1,6 +1,7 @@
 package cc.jaxy.oos.phone;
 
 import android.Manifest;
+import android.app.Dialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -14,15 +15,21 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.telecom.Call;
+import android.telecom.DisconnectCause;
+import android.telecom.PhoneAccount;
+import android.telecom.PhoneAccountHandle;
 import android.telecom.TelecomManager;
 import android.telecom.VideoProfile;
 import android.text.TextUtils;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import cc.jaxy.oos.common.ContactCache;
 import cc.jaxy.oos.common.KeyActivity;
+import cc.jaxy.oos.common.KeypadDialogs;
 import cc.jaxy.oos.phone.databinding.CallScreenBinding;
 
 public final class CallActivity extends KeyActivity {
@@ -31,6 +38,14 @@ public final class CallActivity extends KeyActivity {
     private String lastLookedUpNumber;
     private String cachedContactName;
     private final StringBuilder dtmfDigits = new StringBuilder();
+    private Call displayedCall;
+    private Call dtmfCall;
+    private int dtmfKey = KeyEvent.KEYCODE_UNKNOWN;
+    private Dialog accountPicker;
+    private Call selectionCall;
+    private Call requestedAccountCall;
+    private boolean showingDisconnect;
+    private final Runnable closeAfterDisconnect = this::finish;
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             updateTimer();
@@ -64,19 +79,44 @@ public final class CallActivity extends KeyActivity {
 
     @Override protected void onStop() {
         handler.removeCallbacks(ticker);
+        stopDtmf();
         unregisterReceiver(receiver);
         super.onStop();
     }
 
+    @Override protected void onDestroy() {
+        handler.removeCallbacks(closeAfterDisconnect);
+        dismissAccountPicker();
+        super.onDestroy();
+    }
+
     private void refresh() {
         Call call = Calls.current;
-        if (call == null) { finish(); return; }
+        if (call == null) {
+            if (!showingDisconnect) finish();
+            return;
+        }
         int state = call.getState();
-        if (state == Call.STATE_DISCONNECTED) { finish(); return; }
+        if (displayedCall != call) {
+            stopDtmf();
+            dtmfDigits.setLength(0);
+            displayedCall = call;
+            showingDisconnect = false;
+            handler.removeCallbacks(closeAfterDisconnect);
+        }
+        if (state != Call.STATE_SELECT_PHONE_ACCOUNT) {
+            dismissAccountPicker();
+            requestedAccountCall = null;
+        }
+        if (state == Call.STATE_DISCONNECTED) {
+            showDisconnect(call);
+            return;
+        }
         boolean ringing = state == Call.STATE_RINGING;
         int stateLabel;
         switch (state) {
             case Call.STATE_RINGING: stateLabel = R.string.incoming; break;
+            case Call.STATE_SELECT_PHONE_ACCOUNT: stateLabel = R.string.choose_sim; break;
             case Call.STATE_DIALING:
             case Call.STATE_CONNECTING: stateLabel = R.string.dialing; break;
             case Call.STATE_HOLDING: stateLabel = R.string.on_hold; break;
@@ -95,6 +135,10 @@ public final class CallActivity extends KeyActivity {
             softKeys(R.string.silence, this::silenceRinger, R.string.answer, this::answer, R.string.decline, this::end);
             binding.actions.center.setTextColor(getColor(cc.jaxy.oos.common.R.color.keypad_call));
             binding.actions.right.setTextColor(getColor(cc.jaxy.oos.common.R.color.keypad_danger));
+        } else if (state == Call.STATE_SELECT_PHONE_ACCOUNT) {
+            softKeys(0, null, R.string.choose_sim, () -> showAccountPicker(call),
+                    cc.jaxy.oos.common.R.string.keypad_cancel, this::end);
+            showAccountPicker(call);
         } else {
             int leftLabel = Calls.isSpeakerOn() ? R.string.earpiece : R.string.speaker;
             int centerLabel = Calls.isMuted() ? R.string.unmute : R.string.mute;
@@ -104,6 +148,58 @@ public final class CallActivity extends KeyActivity {
                     : cc.jaxy.oos.common.R.color.keypad_softbar_primary));
             binding.actions.right.setTextColor(getColor(cc.jaxy.oos.common.R.color.keypad_danger));
         }
+    }
+
+    private void showDisconnect(Call call) {
+        if (showingDisconnect) return;
+        showingDisconnect = true;
+        stopDtmf();
+        DisconnectCause cause = call.getDetails().getDisconnectCause();
+        CharSequence label = cause == null ? null : cause.getLabel();
+        binding.state.setText(TextUtils.isEmpty(label) ? getText(R.string.call_ended) : label);
+        binding.meta.setVisibility(View.GONE);
+        softKeys(0, null, 0, null, cc.jaxy.oos.common.R.string.keypad_back, this::finish);
+        handler.postDelayed(closeAfterDisconnect, 1700);
+    }
+
+    private void showAccountPicker(Call call) {
+        if (selectionCall == call || requestedAccountCall == call) return;
+        dismissAccountPicker();
+        Bundle extras = call.getDetails().getIntentExtras();
+        List<PhoneAccountHandle> accounts = extras == null ? null
+                : extras.getParcelableArrayList(Call.AVAILABLE_PHONE_ACCOUNTS);
+        if (accounts == null || accounts.isEmpty()) return;
+        TelecomManager telecom = getSystemService(TelecomManager.class);
+        List<CharSequence> labels = new ArrayList<>(accounts.size());
+        List<Runnable> actions = new ArrayList<>(accounts.size());
+        for (int index = 0; index < accounts.size(); index++) {
+            PhoneAccountHandle handle = accounts.get(index);
+            PhoneAccount account = telecom == null ? null : telecom.getPhoneAccount(handle);
+            CharSequence label = account == null ? null : account.getLabel();
+            labels.add(TextUtils.isEmpty(label) ? getString(R.string.sim_label, index + 1) : label);
+            actions.add(() -> {
+                if (Calls.current == call && call.getState() == Call.STATE_SELECT_PHONE_ACCOUNT) {
+                    requestedAccountCall = call;
+                    call.phoneAccountSelected(handle, false);
+                }
+            });
+        }
+        selectionCall = call;
+        accountPicker = KeypadDialogs.showOptions(this, getLayoutInflater(), getText(R.string.choose_sim),
+                labels.toArray(new CharSequence[0]), 0, actions.toArray(new Runnable[0]), 0, dialog -> {
+                    if (selectionCall != call) return;
+                    selectionCall = null;
+                    accountPicker = null;
+                    if (requestedAccountCall != call && Calls.current == call
+                            && call.getState() == Call.STATE_SELECT_PHONE_ACCOUNT) call.disconnect();
+                });
+    }
+
+    private void dismissAccountPicker() {
+        Dialog dialog = accountPicker;
+        selectionCall = null;
+        accountPicker = null;
+        if (dialog != null) dialog.dismiss();
     }
 
     private void styleBadge(boolean ringing, boolean active) {
@@ -131,7 +227,7 @@ public final class CallActivity extends KeyActivity {
 
     private void updateTimer() {
         Call call = Calls.current;
-        if (call == null) return;
+        if (call == null || showingDisconnect) return;
         StringBuilder sub = new StringBuilder();
         if (call.getState() == Call.STATE_ACTIVE) {
             long startMs = call.getDetails().getConnectTimeMillis();
@@ -151,6 +247,10 @@ public final class CallActivity extends KeyActivity {
         if (dtmfDigits.length() > 0) {
             if (sub.length() > 0) sub.append(" · ");
             sub.append(dtmfDigits);
+        }
+        if (hasCallOptions(call)) {
+            if (sub.length() > 0) sub.append('\n');
+            sub.append(getText(R.string.call_options_hint));
         }
         binding.meta.setText(sub);
         binding.meta.setVisibility(sub.length() > 0 ? View.VISIBLE : View.GONE);
@@ -198,6 +298,38 @@ public final class CallActivity extends KeyActivity {
         else call.disconnect();
     }
 
+    private boolean hasCallOptions(Call call) {
+        int state = call.getState();
+        return (state == Call.STATE_ACTIVE || state == Call.STATE_HOLDING)
+                && (call.getDetails().can(Call.Details.CAPABILITY_HOLD) || state == Call.STATE_HOLDING
+                || !call.getConferenceableCalls().isEmpty() || Calls.activeCalls().size() > 1);
+    }
+
+    private void showCallOptions(Call call) {
+        List<CharSequence> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        if (call.getState() == Call.STATE_HOLDING) {
+            labels.add(getText(R.string.resume_call));
+            actions.add(call::unhold);
+        } else if (call.getDetails().can(Call.Details.CAPABILITY_HOLD)) {
+            labels.add(getText(R.string.hold_call));
+            actions.add(call::hold);
+        }
+        for (Call other : Calls.activeCalls()) {
+            if (other == call || other.getState() == Call.STATE_DISCONNECTED) continue;
+            Uri handle = other.getDetails().getHandle();
+            String number = handle == null ? getString(R.string.unknown_number) : handle.getSchemeSpecificPart();
+            labels.add(getString(R.string.view_call, number));
+            actions.add(() -> Calls.selectCall(other));
+            if (call.getConferenceableCalls().contains(other)) {
+                labels.add(getString(R.string.merge_call, number));
+                actions.add(() -> call.conference(other));
+            }
+        }
+        if (!labels.isEmpty()) options(cc.jaxy.oos.common.R.string.keypad_options,
+                labels.toArray(new CharSequence[0]), actions.toArray(new Runnable[0]));
+    }
+
     private char dtmfCharForKey(int keyCode) {
         if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) {
             return (char) ('0' + (keyCode - KeyEvent.KEYCODE_0));
@@ -207,13 +339,23 @@ public final class CallActivity extends KeyActivity {
         return 0;
     }
 
-    @Override public void onBackPressed() { end(); }
+    private void stopDtmf() {
+        if (dtmfCall != null) dtmfCall.stopDtmfTone();
+        dtmfCall = null;
+        dtmfKey = KeyEvent.KEYCODE_UNKNOWN;
+    }
+
+    @Override public void onBackPressed() {
+        Call call = Calls.current;
+        if (call != null && call.getState() == Call.STATE_SELECT_PHONE_ACCOUNT) end();
+        else finish();
+    }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int key = event.getKeyCode();
         int action = event.getAction();
         Call call = Calls.current;
-        if (key == KeyEvent.KEYCODE_ENDCALL || key == KeyEvent.KEYCODE_BACK) {
+        if (key == KeyEvent.KEYCODE_ENDCALL) {
             if (action == KeyEvent.ACTION_UP && !event.isCanceled()) end();
             return true;
         }
@@ -224,8 +366,13 @@ public final class CallActivity extends KeyActivity {
         if (key == KeyEvent.KEYCODE_DPAD_CENTER) {
             if (action == KeyEvent.ACTION_UP && !event.isCanceled()) {
                 if (call != null && call.getState() == Call.STATE_RINGING) answer();
+                else if (call != null && call.getState() == Call.STATE_SELECT_PHONE_ACCOUNT) showAccountPicker(call);
                 else Calls.toggleMute();
             }
+            return true;
+        }
+        if (key == KeyEvent.KEYCODE_DPAD_RIGHT && call != null && hasCallOptions(call)) {
+            if (action == KeyEvent.ACTION_UP && !event.isCanceled()) showCallOptions(call);
             return true;
         }
         if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {
@@ -244,14 +391,19 @@ public final class CallActivity extends KeyActivity {
             return true;
         }
         char dtmf = dtmfCharForKey(key);
+        if (action == KeyEvent.ACTION_UP && key == dtmfKey) {
+            stopDtmf();
+            return true;
+        }
         if (dtmf != 0 && call != null && call.getState() == Call.STATE_ACTIVE) {
             if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                stopDtmf();
                 call.playDtmfTone(dtmf);
+                dtmfCall = call;
+                dtmfKey = key;
                 if (dtmfDigits.length() >= 12) dtmfDigits.deleteCharAt(0);
                 dtmfDigits.append(dtmf);
                 updateTimer();
-            } else if (action == KeyEvent.ACTION_UP) {
-                call.stopDtmfTone();
             }
             return true;
         }

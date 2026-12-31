@@ -1,6 +1,7 @@
 package cc.jaxy.oos.calendar;
 
 import android.Manifest;
+import android.content.Intent;
 import android.os.Bundle;
 import cc.jaxy.oos.calendar.databinding.EventDetailsBinding;
 import cc.jaxy.oos.common.KeyActivity;
@@ -17,9 +18,20 @@ public final class EventDetailsActivity extends KeyActivity {
         binding.title.setText(getIntent().getStringExtra("title"));
         binding.time.setText(getIntent().getStringExtra("time"));
         binding.scroll.requestFocus();
-        boolean writable = allowed(Manifest.permission.WRITE_CALENDAR);
-        actions(R.string.delete, writable ? this::confirmDelete : null,
+        boolean writable = allowed(Manifest.permission.WRITE_CALENDAR) && getIntent().getBooleanExtra("writable", false);
+        actions(cc.jaxy.oos.common.R.string.keypad_options, writable ? this::eventOptions : null,
                 cc.jaxy.oos.common.R.string.keypad_back, this::onBackPressed);
+    }
+
+    private void eventOptions() {
+        options(cc.jaxy.oos.common.R.string.keypad_options, new int[]{R.string.edit, R.string.delete},
+                () -> startActivityForResult(new Intent(this, EventActivity.class).setData(getIntent().getData())
+                        .putExtra("day", getIntent().getStringExtra("day")), 1), this::confirmDelete);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 1 && resultCode == RESULT_OK) finish();
     }
 
     private void confirmDelete() {
@@ -30,7 +42,12 @@ public final class EventDetailsActivity extends KeyActivity {
     private void delete() {
         if (deleting) return;
         deleting = true;
-        work(() -> getContentResolver().delete(getIntent().getData(), null, null), count -> finish(), () -> {
+        work(() -> {
+            if (getContentResolver().delete(getIntent().getData(), null, null) != 1) {
+                throw new IllegalStateException("Event delete returned no row");
+            }
+            return true;
+        }, deleted -> finish(), () -> {
             deleting = false;
             notice(cc.jaxy.oos.common.R.string.keypad_error);
         });

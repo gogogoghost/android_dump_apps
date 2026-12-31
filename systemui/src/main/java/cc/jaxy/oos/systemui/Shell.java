@@ -583,8 +583,10 @@ public final class Shell {
         events.list.setAdapter(rows);
         events.list.setOnItemClickListener((parent, view, position, id) -> openEvent(rows.getItem(position)));
         events.actions.getRoot().setVisibility(View.VISIBLE);
-        events.actions.left.setText(cc.jaxy.oos.common.R.string.keypad_options);
-        events.actions.left.setOnClickListener(view -> showNotificationOptions());
+        events.actions.left.setOnClickListener(view -> {
+            if (rows.isEmpty()) showQuickControls();
+            else showNotificationOptions();
+        });
         events.actions.center.setText(cc.jaxy.oos.common.R.string.keypad_open);
         events.actions.center.setOnClickListener(view -> {
             int position = Math.max(0, events.list.getSelectedItemPosition());
@@ -603,6 +605,7 @@ public final class Shell {
     }
 
     void closeEvents() {
+        if (quickSheet != null) quickSheet.dismiss();
         if (events == null) return;
         events = null;
         if (!lockVisible) showBody(null, false);
@@ -668,6 +671,17 @@ public final class Shell {
     private void showBanner(StatusBarNotification sbn) {
         if (!shouldShowBanner(sbn)) return;
         Notification n = sbn.getNotification();
+        if (keyguard.isShowing()) {
+            if (Settings.Secure.getInt(context.getContentResolver(), "lock_screen_show_notifications", 1) == 0
+                    || n.visibility == Notification.VISIBILITY_SECRET) return;
+            if (keyguard.isSecure() && n.visibility != Notification.VISIBILITY_PUBLIC) {
+                n = n.publicVersion;
+                if (n == null) {
+                    wakeBrieflyForAlert(sbn);
+                    return;
+                }
+            }
+        }
         CharSequence title = n.extras.getCharSequence(Notification.EXTRA_TITLE, sbn.getPackageName());
         CharSequence text = n.extras.getCharSequence(Notification.EXTRA_TEXT);
         if (TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) return;
@@ -834,7 +848,7 @@ public final class Shell {
         rows.notifyDataSetChanged();
         if (events != null) {
             boolean nonempty = rows.getCount() > 0;
-            events.actions.left.setVisibility(nonempty ? View.VISIBLE : View.INVISIBLE);
+            events.actions.left.setText(nonempty ? cc.jaxy.oos.common.R.string.keypad_options : R.string.quick_controls_short);
             events.actions.center.setVisibility(nonempty ? View.VISIBLE : View.INVISIBLE);
         }
         updateStatus();
@@ -891,6 +905,9 @@ public final class Shell {
         Notification n = target.getNotification();
         List<CharSequence> items = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
+
+        items.add(context.getText(R.string.quick_controls));
+        actions.add(() -> post(this::showQuickControls));
 
         boolean canOpen = n.contentIntent != null
                 || context.getPackageManager().getLaunchIntentForPackage(target.getPackageName()) != null;
@@ -975,8 +992,9 @@ public final class Shell {
         }
     }
 
-    private void showQuickControls() {
-        if (quickSheet != null) return;
+    void showQuickControls() {
+        if (quickSheet != null || lockVisible || keyguard.isShowing() || eventsDisabled) return;
+        if (events == null) showEvents();
         List<CharSequence> items = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
         WifiManager wifi = context.getSystemService(WifiManager.class);

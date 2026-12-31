@@ -7,10 +7,11 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.CalendarContract.Events;
+import android.provider.CalendarContract.Calendars;
+import android.provider.CalendarContract.Instances;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.ArrayList;
@@ -36,12 +37,13 @@ public final class DayActivity extends MenuActivity {
     }
 
     private void reload() {
-        boolean permitted = allowed(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR);
-        menu(permitted ? R.string.create : cc.jaxy.oos.common.R.string.keypad_permission,
-                permitted ? () -> open(new Intent(this, EventActivity.class).putExtra("day", day.toString()))
+        boolean canRead = allowed(Manifest.permission.READ_CALENDAR);
+        boolean canWrite = allowed(Manifest.permission.WRITE_CALENDAR);
+        menu(canWrite ? R.string.create : cc.jaxy.oos.common.R.string.keypad_permission,
+                canWrite ? () -> open(new Intent(this, EventActivity.class).putExtra("day", day.toString()))
                         : () -> ask(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
                 this::finish);
-        if (!permitted) {
+        if (!canRead) {
             show(Collections.emptyList(), cc.jaxy.oos.common.R.string.keypad_permission_required);
             return;
         }
@@ -51,35 +53,37 @@ public final class DayActivity extends MenuActivity {
 
     private List<Item> events() {
         ZoneId zone = ZoneId.systemDefault();
-        long start = day.atStartOfDay(zone).toInstant().toEpochMilli();
-        long end = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();
         List<Item> rows = new ArrayList<>();
-        long utcStart = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli();
-        long utcEnd = day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli();
-        String[] columns = {Events._ID, Events.TITLE, Events.DTSTART, Events.ALL_DAY};
-        try (Cursor cursor = getContentResolver().query(Events.CONTENT_URI, columns,
-                Events.DELETED + "=0 AND ((" + Events.ALL_DAY + "=0 AND " + Events.DTSTART + "<? AND "
-                        + Events.DTEND + ">?) OR (" + Events.ALL_DAY + "=1 AND " + Events.DTSTART + "<? AND "
-                        + Events.DTEND + ">?))",
-                new String[]{Long.toString(end), Long.toString(start), Long.toString(utcEnd), Long.toString(utcStart)},
-                Events.ALL_DAY + " DESC, " + Events.DTSTART + " ASC")) {
+        String[] columns = {Instances.EVENT_ID, Instances.TITLE, Instances.BEGIN, Instances.END,
+                Instances.ALL_DAY, Instances.RRULE, Instances.RDATE, Instances.CALENDAR_ACCESS_LEVEL};
+        try (Cursor cursor = CalendarDays.query(getContentResolver(), columns, day, day.plusDays(1))) {
             if (cursor == null) return rows;
             DateTimeFormatter format = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(zone);
             while (cursor.moveToNext()) {
                 Uri uri = ContentUris.withAppendedId(Events.CONTENT_URI, cursor.getLong(0));
                 String title = cursor.getString(1);
-                String time = cursor.getInt(3) != 0 ? getString(R.string.all_day)
-                        : format.format(Instant.ofEpochMilli(cursor.getLong(2)));
+                long start = cursor.getLong(2);
+                long end = cursor.getLong(3);
+                boolean allDay = cursor.getInt(4) != 0;
+                LocalDate first = CalendarDays.date(start, allDay);
+                LocalDate last = CalendarDays.date(Math.max(start, end - 1), allDay);
+                if (day.isBefore(first) || day.isAfter(last)) continue;
+                String time = allDay ? getString(R.string.all_day)
+                        : format.format(Instant.ofEpochMilli(start)) + " – " + format.format(Instant.ofEpochMilli(end));
                 String name = title == null || title.isEmpty() ? getString(R.string.untitled) : title;
+                boolean writable = cursor.getInt(7) >= Calendars.CAL_ACCESS_CONTRIBUTOR
+                        && (cursor.getString(5) == null || cursor.getString(5).isEmpty())
+                        && (cursor.getString(6) == null || cursor.getString(6).isEmpty());
                 rows.add(new Item(cc.jaxy.oos.common.R.drawable.keypad_ic_calendar, name, time,
-                        () -> showEvent(uri, name, time)));
+                        () -> showEvent(uri, name, time, writable)));
             }
         }
         return rows;
     }
 
-    private void showEvent(Uri uri, String title, String time) {
+    private void showEvent(Uri uri, String title, String time, boolean writable) {
         open(new Intent(this, EventDetailsActivity.class).setData(uri).putExtra("title", title).putExtra("time", time)
+                .putExtra("day", day.toString()).putExtra("writable", writable)
                 .putExtra("date", day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))));
     }
 }

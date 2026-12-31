@@ -15,7 +15,7 @@ final class StatusCallbacks extends IStatusBar.Stub {
     StatusCallbacks(Shell shell) { this.shell = shell; }
 
     @Override public void animateExpandNotificationsPanel() { shell.post(shell::showEvents); }
-    @Override public void animateExpandSettingsPanel(String panel) { shell.post(shell::showEvents); }
+    @Override public void animateExpandSettingsPanel(String panel) { shell.post(shell::showQuickControls); }
     @Override public void animateCollapsePanels() { shell.post(shell::closeEvents); }
     @Override public void togglePanel() { shell.post(shell::toggleEvents); }
     @Override public void disable(int displayId, int state1, int state2) { shell.post(() -> shell.disable(state1, state2)); }

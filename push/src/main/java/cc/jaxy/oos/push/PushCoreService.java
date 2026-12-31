@@ -7,14 +7,18 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
 import android.os.SystemClock;
 import android.util.Log;
 
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -25,6 +29,7 @@ import java.util.concurrent.Executors;
 public final class PushCoreService extends Service
         implements FcmMcsClient.StatusListener, UnifiedPushClient.StatusListener {
     private static final String TAG = "PushCoreService";
+    private static final long NETWORK_SETTLE_MS = 300;
 
     static final String ACTION_START = "cc.jaxy.oos.push.ACTION_START";
     static final String ACTION_HEARTBEAT = "cc.jaxy.oos.push.ACTION_HEARTBEAT";
@@ -42,6 +47,14 @@ public final class PushCoreService extends Service
     private ExecutorService regExecutor;
     private HandlerThread messengerThread;
     private Messenger rpcMessenger;
+    private ConnectivityManager connectivity;
+    private Network activeNetwork;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable checkNetwork = this::reconnectOnNetworkChange;
+    private final ConnectivityManager.NetworkCallback networkCallback = new ConnectivityManager.NetworkCallback() {
+        @Override public void onAvailable(Network network) { scheduleNetworkCheck(); }
+        @Override public void onLost(Network network) { scheduleNetworkCheck(); }
+    };
 
     static PushCoreService getInstance() {
         return sInstance;
@@ -90,6 +103,7 @@ public final class PushCoreService extends Service
         });
         syncUnifiedPushReceiverState(this, cfg.isUpEnabled());
         sInstance = this;
+        watchDefaultNetwork();
         Log.i(TAG, "PushCoreService created (fcm=" + cfg.isFcmEnabled() + " up=" + cfg.isUpEnabled() + ")");
     }
 
@@ -140,12 +154,11 @@ public final class PushCoreService extends Service
             }
             return START_STICKY;
         }
-        if (ACTION_RECONNECT.equals(action) || ACTION_CONNECTIVITY.equals(action)) {
-            applyChannelStates();
-            if (cfg.isFcmEnabled()) fcmClient.reconnect();
-            if (cfg.isUpEnabled()) upClient.reconnect();
+        if (ACTION_RECONNECT.equals(action)) {
+            reconnectAll();
             return (cfg.isFcmEnabled() || cfg.isUpEnabled()) ? START_STICKY : START_NOT_STICKY;
         }
+        if (ACTION_CONNECTIVITY.equals(action)) scheduleNetworkCheck();
 
         applyChannelStates();
         return (cfg.isFcmEnabled() || cfg.isUpEnabled()) ? START_STICKY : START_NOT_STICKY;
@@ -158,14 +171,44 @@ public final class PushCoreService extends Service
 
     @Override
     public void onDestroy() {
+        if (sInstance == this) sInstance = null;
+        mainHandler.removeCallbacks(checkNetwork);
+        if (connectivity != null) {
+            connectivity.unregisterNetworkCallback(networkCallback);
+            connectivity = null;
+        }
         cancelHeartbeat();
         if (fcmClient != null) fcmClient.stop();
         if (upClient != null) upClient.stop();
         if (regExecutor != null) regExecutor.shutdownNow();
         if (messengerThread != null) messengerThread.quitSafely();
-        if (sInstance == this) sInstance = null;
         Log.i(TAG, "PushCoreService destroyed");
         super.onDestroy();
+    }
+
+    private void watchDefaultNetwork() {
+        ConnectivityManager manager = getSystemService(ConnectivityManager.class);
+        if (manager == null) return;
+        try {
+            activeNetwork = manager.getActiveNetwork();
+            manager.registerDefaultNetworkCallback(networkCallback, mainHandler);
+            connectivity = manager;
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Unable to observe default network", e);
+        }
+    }
+
+    private void scheduleNetworkCheck() {
+        mainHandler.removeCallbacks(checkNetwork);
+        mainHandler.postDelayed(checkNetwork, NETWORK_SETTLE_MS);
+    }
+
+    private void reconnectOnNetworkChange() {
+        if (sInstance != this || connectivity == null) return;
+        Network network = connectivity.getActiveNetwork();
+        if (Objects.equals(activeNetwork, network)) return;
+        activeNetwork = network;
+        reconnectAll();
     }
 
     void applyChannelStates() {

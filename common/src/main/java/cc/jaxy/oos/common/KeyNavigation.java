@@ -1,11 +1,32 @@
 package cc.jaxy.oos.common;
 
+import android.os.Bundle;
 import android.view.KeyEvent;
+import android.view.View;
 import android.widget.GridView;
 import android.widget.ListView;
 
 public final class KeyNavigation {
     private KeyNavigation() { }
+
+    public static Bundle saveListPosition(ListView list) {
+        int first = list.getFirstVisiblePosition();
+        int selected = list.getSelectedItemPosition();
+        View selectedView = list.getSelectedView();
+        View anchor = selectedView == null ? list.getChildAt(0) : selectedView;
+        Bundle position = new Bundle();
+        position.putInt("row", selectedView == null ? first : selected);
+        position.putInt("top", anchor == null ? 0 : anchor.getTop() - list.getListPaddingTop());
+        return position;
+    }
+
+    public static void restoreListPosition(ListView list, Bundle position) {
+        if (list.getCount() == 0) return;
+        int row = position == null ? 0 : position.getInt("row");
+        int top = position == null ? 0 : position.getInt("top");
+        if (!list.isInTouchMode()) list.requestFocus();
+        list.setSelectionFromTop(Math.max(0, Math.min(row, list.getCount() - 1)), top);
+    }
 
     public static boolean loopList(ListView view, KeyEvent event) {
         if (!view.hasFocus() || view.isInTouchMode() || view.getCount() < 2) return false;

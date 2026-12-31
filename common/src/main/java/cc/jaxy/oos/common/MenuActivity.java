@@ -130,15 +130,7 @@ public abstract class MenuActivity extends KeyActivity {
     protected final void show(List<Item> items, int emptyText) {
         ListView list = binding.list;
         boolean hadItems = adapter.getCount() > 0;
-        int prevFirst = list.getFirstVisiblePosition();
-        View firstChild = list.getChildAt(0);
-        int prevFirstTop = firstChild == null ? 0 : firstChild.getTop();
-        int prevSelected = list.getSelectedItemPosition();
-        int prevSelectedTop = prevFirstTop;
-        if (prevSelected >= prevFirst) {
-            View selChild = list.getChildAt(prevSelected - prevFirst);
-            if (selChild != null) prevSelectedTop = selChild.getTop();
-        }
+        Bundle position = hadItems ? KeyNavigation.saveListPosition(list) : null;
 
         binding.empty.setText(emptyText);
         if (!emptyViewAttached) {
@@ -148,22 +140,7 @@ public abstract class MenuActivity extends KeyActivity {
         adapter.items = items instanceof ArrayList ? items : new ArrayList<>(items);
         adapter.notifyDataSetChanged();
 
-        int count = adapter.getCount();
-        if (count > 0) {
-            if (!hadItems) {
-                if (!list.isInTouchMode()) {
-                    list.requestFocus();
-                    list.setSelection(0);
-                }
-            } else if (!list.isInTouchMode() && prevSelected >= 0) {
-                int target = Math.min(prevSelected, count - 1);
-                list.requestFocus();
-                list.setSelectionFromTop(target, prevSelectedTop);
-            } else {
-                int targetFirst = Math.min(prevFirst, count - 1);
-                list.setSelectionFromTop(targetFirst, prevFirstTop);
-            }
-        }
+        KeyNavigation.restoreListPosition(list, position);
         updateKeys();
     }
 
@@ -179,28 +156,12 @@ public abstract class MenuActivity extends KeyActivity {
     protected final void removeItem(int index) {
         if (index < 0 || index >= adapter.items.size()) return;
         ListView list = binding.list;
-        int prevFirst = list.getFirstVisiblePosition();
-        View firstChild = list.getChildAt(0);
-        int prevFirstTop = firstChild == null ? 0 : firstChild.getTop();
-        int prevSelected = list.getSelectedItemPosition();
-        int prevSelectedTop = prevFirstTop;
-        if (prevSelected >= prevFirst) {
-            View selChild = list.getChildAt(prevSelected - prevFirst);
-            if (selChild != null) prevSelectedTop = selChild.getTop();
-        }
+        Bundle position = KeyNavigation.saveListPosition(list);
 
         adapter.items.remove(index);
         adapter.notifyDataSetChanged();
 
-        int count = adapter.getCount();
-        if (count > 0) {
-            if (!list.isInTouchMode() && prevSelected >= 0) {
-                int target = Math.min(prevSelected, count - 1);
-                list.setSelectionFromTop(target, prevSelectedTop);
-            } else {
-                list.setSelectionFromTop(Math.min(prevFirst, count - 1), prevFirstTop);
-            }
-        }
+        KeyNavigation.restoreListPosition(list, position);
         updateKeys();
     }
 

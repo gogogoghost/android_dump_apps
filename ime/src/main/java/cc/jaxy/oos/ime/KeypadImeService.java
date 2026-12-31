@@ -2,6 +2,7 @@ package cc.jaxy.oos.ime;
 
 import android.content.Intent;
 import android.graphics.Typeface;
+import android.icu.text.BreakIterator;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
@@ -13,6 +14,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -49,14 +51,20 @@ public final class KeypadImeService extends InputMethodService {
     private final ExecutorService loader = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, T9WordDict> wordDicts = new HashMap<>();
+    private final Set<String> loadingDicts = new HashSet<>();
+    private final BreakIterator characters = BreakIterator.getCharacterInstance();
     private PinyinEngine pinyinEngine;
     private ImeConfig.UserFreqStore userFreq;
     private ImeBarBinding binding;
 
     private List<ImeConfig.Mode> modes = new ArrayList<>();
     private int modeIndex;
+    private String preferredMode;
     private boolean numericOnly;
+    private boolean phoneField;
+    private boolean pendingPhoneZero;
     private boolean passwordField;
+    private boolean noLearning;
     private boolean noAutoCapField;
     private boolean inputActive;
     private int caseMode; // 0 = abc, 1 = Abc, 2 = ABC
@@ -97,6 +105,8 @@ public final class KeypadImeService extends InputMethodService {
     }
 
     @Override public void onDestroy() {
+        loader.shutdownNow();
+        main.removeCallbacksAndMessages(null);
         broadcastState(false, "");
         super.onDestroy();
     }
@@ -132,6 +142,7 @@ public final class KeypadImeService extends InputMethodService {
     @Override public void onStartInput(EditorInfo info, boolean restarting) {
         super.onStartInput(info, restarting);
         resetComposing(false);
+        pendingPhoneZero = false;
         overlay = 0;
         inputActive = info != null && info.inputType != InputType.TYPE_NULL;
         reloadModesPreservingSelection();
@@ -156,6 +167,7 @@ public final class KeypadImeService extends InputMethodService {
 
     @Override public void onFinishInput() {
         resetComposing(false);
+        pendingPhoneZero = false;
         overlay = 0;
         inputActive = false;
         hideWindow();
@@ -174,30 +186,26 @@ public final class KeypadImeService extends InputMethodService {
     }
 
     private void reloadModesPreservingSelection() {
-        String prevId = modes.isEmpty() ? null : modes.get(Math.min(modeIndex, modes.size() - 1)).id;
         modes = ImeConfig.enabledModes(this);
         modeIndex = 0;
-        if (prevId != null) {
-            for (int i = 0; i < modes.size(); i++) {
-                if (modes.get(i).id.equals(prevId)) {
-                    modeIndex = i;
-                    break;
-                }
-            }
-        }
+        if (preferredMode != null) selectModeById(preferredMode);
     }
 
     private void classifyInputType(EditorInfo info) {
         numericOnly = false;
+        phoneField = false;
         passwordField = false;
+        noLearning = false;
         noAutoCapField = false;
         caseVisitedMask = 0;
         if (info == null) return;
         int cls = info.inputType & InputType.TYPE_MASK_CLASS;
         int var = info.inputType & InputType.TYPE_MASK_VARIATION;
+        noLearning = (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0;
         if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE
                 || cls == InputType.TYPE_CLASS_DATETIME) {
             numericOnly = true;
+            phoneField = cls == InputType.TYPE_CLASS_PHONE;
             selectModeById("123");
             return;
         }
@@ -205,7 +213,9 @@ public final class KeypadImeService extends InputMethodService {
                 || var == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
                 || var == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) {
             passwordField = true;
+            noLearning = true;
             noAutoCapField = true;
+            modes = java.util.Arrays.asList(ImeConfig.MODE_ABC, ImeConfig.MODE_123);
             selectModeById("abc");
             caseMode = 0;
             return;
@@ -216,10 +226,6 @@ public final class KeypadImeService extends InputMethodService {
                 || var == InputType.TYPE_TEXT_VARIATION_FILTER
                 || (info.inputType & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0)) {
             noAutoCapField = true;
-        }
-        // If returning from a numeric-only field to a normal text field, switch back to first language
-        if ("123".equals(currentMode().id) && modes.size() > 1) {
-            modeIndex = 0;
         }
         caseMode = !noAutoCapField && ImeConfig.autoCap(this) && shouldAutoCap() ? 1 : 0;
     }
@@ -262,8 +268,9 @@ public final class KeypadImeService extends InputMethodService {
         ImeConfig.Mode m = currentMode();
         if (!m.predictive) return;
         String id = m.id;
+        if ("zh".equals(id) ? pinyinEngine != null : wordDicts.containsKey(id)) return;
+        if (!loadingDicts.add(id)) return;
         if ("zh".equals(id)) {
-            if (pinyinEngine != null) return;
             loader.execute(() -> {
                 try {
                     PinyinEngine eng = PinyinEngine.load(getAssets(), "dicts/zh.t9p");
@@ -273,10 +280,11 @@ public final class KeypadImeService extends InputMethodService {
                     });
                 } catch (Exception e) {
                     Log.e(TAG, "Failed to load zh.t9p", e);
+                } finally {
+                    main.post(() -> loadingDicts.remove(id));
                 }
             });
         } else {
-            if (wordDicts.containsKey(id)) return;
             String file = "ja".equals(id) ? "dicts/ja.t9j" : "dicts/" + id + ".t9d";
             loader.execute(() -> {
                 try {
@@ -287,6 +295,8 @@ public final class KeypadImeService extends InputMethodService {
                     });
                 } catch (Exception e) {
                     Log.e(TAG, "Failed to load " + file, e);
+                } finally {
+                    main.post(() -> loadingDicts.remove(id));
                 }
             });
         }
@@ -325,6 +335,10 @@ public final class KeypadImeService extends InputMethodService {
     private boolean handleKeyDownInternal(int keyCode, KeyEvent event, InputConnection ic) {
         // Numeric/Phone/Date fields: pass digits, *, # directly with minimal interference
         if (numericOnly) {
+            if (phoneField && keyCode == KeyEvent.KEYCODE_0) {
+                if (event.getRepeatCount() == 0) pendingPhoneZero = true;
+                return true;
+            }
             if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) {
                 if (event.getRepeatCount() == 0) {
                     ic.commitText(Integer.toString(keyCode - KeyEvent.KEYCODE_0), 1);
@@ -341,14 +355,13 @@ public final class KeypadImeService extends InputMethodService {
                 return true;
             }
             if (keyCode == KeyEvent.KEYCODE_DEL) {
-                ic.deleteSurroundingText(1, 0);
+                deletePreviousCharacter(ic);
                 vibrateTick();
                 return true;
             }
             if (keyCode == KeyEvent.KEYCODE_ENDCALL) {
                 if (event.getRepeatCount() == 0) {
-                    if (hasTextBeforeCursor(ic)) {
-                        ic.deleteSurroundingText(1, 0);
+                    if (deletePreviousCharacter(ic)) {
                         vibrateTick();
                         return true;
                     }
@@ -357,11 +370,8 @@ public final class KeypadImeService extends InputMethodService {
                 return consumedDownKeys.contains(KeyEvent.KEYCODE_ENDCALL);
             }
             if (keyCode == KeyEvent.KEYCODE_BACK) {
-                if (hasTextBeforeCursor(ic)) {
-                    if (event.getRepeatCount() == 0) ic.deleteSurroundingText(1, 0);
-                    return true;
-                }
-                return false;
+                return event.getRepeatCount() == 0 ? deletePreviousCharacter(ic)
+                        : consumedDownKeys.contains(KeyEvent.KEYCODE_BACK);
             }
             return false;
         }
@@ -407,9 +417,8 @@ public final class KeypadImeService extends InputMethodService {
                     vibrateTick();
                     return true;
                 }
-                if (hasTextBeforeCursor(ic)) {
+                if (deletePreviousCharacter(ic)) {
                     resetMultiTap();
-                    ic.deleteSurroundingText(1, 0);
                     vibrateTick();
                     return true;
                 }
@@ -420,10 +429,7 @@ public final class KeypadImeService extends InputMethodService {
                     longBackHandled = true;
                     return true;
                 }
-                if (!longBackHandled && hasTextBeforeCursor(ic)) {
-                    ic.deleteSurroundingText(1, 0);
-                    return true;
-                }
+                if (!longBackHandled) deletePreviousCharacter(ic);
                 return true;
             }
         }
@@ -434,18 +440,16 @@ public final class KeypadImeService extends InputMethodService {
                 if (isComposing()) {
                     deleteLastComposing(ic);
                     vibrateTick();
-                } else if (hasTextBeforeCursor(ic)) {
+                } else if (deletePreviousCharacter(ic)) {
                     resetMultiTap();
-                    ic.deleteSurroundingText(1, 0);
                     vibrateTick();
                 }
             } else {
                 if (isComposing()) {
                     resetComposing(true);
                     longBackHandled = true;
-                } else if (!longBackHandled && hasTextBeforeCursor(ic)) {
+                } else if (!longBackHandled && deletePreviousCharacter(ic)) {
                     resetMultiTap();
-                    ic.deleteSurroundingText(1, 0);
                 }
             }
             return true;
@@ -459,9 +463,8 @@ public final class KeypadImeService extends InputMethodService {
                     vibrateTick();
                     return true;
                 }
-                if (hasTextBeforeCursor(ic)) {
+                if (deletePreviousCharacter(ic)) {
                     resetMultiTap();
-                    ic.deleteSurroundingText(1, 0);
                     vibrateTick();
                     return true;
                 }
@@ -544,12 +547,26 @@ public final class KeypadImeService extends InputMethodService {
             return true;
         }
 
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                || keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            resetMultiTap();
+        }
         return false;
     }
 
     @Override public boolean onKeyUp(int keyCode, KeyEvent event) {
         boolean wasConsumed = consumedDownKeys.remove(keyCode);
         if (wasConsumed) {
+            if (keyCode == KeyEvent.KEYCODE_0 && pendingPhoneZero) {
+                pendingPhoneZero = false;
+                InputConnection ic = getCurrentInputConnection();
+                if (inputActive && phoneField && ic != null && !event.isCanceled()) {
+                    boolean held = event.getEventTime() - event.getDownTime()
+                            >= ViewConfiguration.getLongPressTimeout();
+                    ic.commitText(held ? "+" : "0", 1);
+                    vibrateTick();
+                }
+            }
             if (inputActive && !numericOnly && overlay == 0 && keyCode == KeyEvent.KEYCODE_POUND) {
                 if (!longPoundHandled && !event.isCanceled()) {
                     handleShortPound();
@@ -717,6 +734,7 @@ public final class KeypadImeService extends InputMethodService {
     private void cycleNextMode() {
         if (modes.isEmpty()) return;
         modeIndex = (modeIndex + 1) % modes.size();
+        if (!passwordField) preferredMode = currentMode().id;
         caseVisitedMask = 0;
         if (!noAutoCapField && ImeConfig.autoCap(this)) {
             caseMode = shouldAutoCap() ? 1 : 0;
@@ -734,7 +752,7 @@ public final class KeypadImeService extends InputMethodService {
         sylPills = Collections.emptyList();
         candIndex = 0;
         ImeConfig.Mode m = currentMode();
-        boolean learn = ImeConfig.learningEnabled(this);
+        boolean learn = !noLearning && ImeConfig.learningEnabled(this);
 
         if ("zh".equals(m.id)) {
             String seq = digits.toString();
@@ -802,7 +820,7 @@ public final class KeypadImeService extends InputMethodService {
         PinyinEngine.Candidate chosen = candidates.get(Math.max(0, Math.min(candIndex, candidates.size() - 1)));
         String out = appendSpace ? chosen.text + " " : chosen.text;
         ic.commitText(out, 1);
-        if (ImeConfig.learningEnabled(this) && userFreq != null && !chosen.text.matches("\\d+")) {
+        if (!noLearning && ImeConfig.learningEnabled(this) && userFreq != null && !chosen.text.matches("\\d+")) {
             userFreq.record(currentMode().id, chosen.text);
         }
         if ("zh".equals(currentMode().id) && chosen.consumedDigits > 0 && chosen.consumedDigits < digits.length()) {
@@ -873,9 +891,21 @@ public final class KeypadImeService extends InputMethodService {
         punctIdx = -1;
     }
 
-    private boolean hasTextBeforeCursor(InputConnection ic) {
-        CharSequence before = ic.getTextBeforeCursor(1, 0);
-        return before != null && before.length() > 0;
+    private boolean deletePreviousCharacter(InputConnection ic) {
+        CharSequence selected = ic.getSelectedText(0);
+        if (selected != null && selected.length() > 0) {
+            ic.commitText("", 1);
+            return true;
+        }
+        CharSequence before = ic.getTextBeforeCursor(64, 0);
+        if (before == null || before.length() == 0) return false;
+        characters.setText(before.toString());
+        characters.last();
+        int boundary = characters.previous();
+        characters.setText("");
+        if (boundary == BreakIterator.DONE) return false;
+        ic.deleteSurroundingText(before.length() - boundary, 0);
+        return true;
     }
 
     private boolean shouldAutoCap() {
@@ -1020,6 +1050,7 @@ public final class KeypadImeService extends InputMethodService {
     // ==================== Quick Mode Picker (# long-press) ====================
 
     private void openModePicker() {
+        if (numericOnly) return;
         overlay = 2;
         modePickerSel = modeIndex;
         renderAll();
@@ -1057,6 +1088,7 @@ public final class KeypadImeService extends InputMethodService {
 
     private void applySelectedMode(int idx) {
         modeIndex = Math.max(0, Math.min(idx, modes.size() - 1));
+        if (!passwordField && !numericOnly) preferredMode = currentMode().id;
         caseVisitedMask = 0;
         if (!noAutoCapField && ImeConfig.autoCap(this)) {
             caseMode = shouldAutoCap() ? 1 : 0;

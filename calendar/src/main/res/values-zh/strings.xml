@@ -15,4 +15,12 @@
     <string name="jump_to_date">跳转到日期</string>
     <string name="date_hint">YYYY-MM-DD</string>
     <string name="invalid_date">请输入 YYYY-MM-DD 格式日期</string>
+    <string name="edit">编辑日程</string>
+    <string name="event_date">开始日期（年月日，如 20261231）</string>
+    <string name="event_end_date">结束日期（年月日）</string>
+    <string name="event_end_time">结束时间（时分，如 1030）</string>
+    <string name="all_day_hint">全天日程请将两个时间留空。</string>
+    <string name="event_invalid_date">日期请输入年月日，时间请输入时分</string>
+    <string name="event_invalid_end">结束时间必须晚于开始时间</string>
+    <string name="edit_unavailable">此日程无法在此编辑</string>
 </resources>
