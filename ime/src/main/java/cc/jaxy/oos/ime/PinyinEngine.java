@@ -1,12 +1,9 @@
 package cc.jaxy.oos.ime;
 
 import android.content.res.AssetManager;
-import java.io.BufferedInputStream;
-import java.io.DataInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -49,108 +46,60 @@ final class PinyinEngine {
     private static final class Syllable {
         final String t9;
         final String pinyin;
-        final String[] chars;
-        final int[] freqs;
+        final int first;
+        final int count;
 
-        Syllable(String t9, String pinyin, String[] chars, int[] freqs) {
+        Syllable(String t9, String pinyin, int first, int count) {
             this.t9 = t9;
             this.pinyin = pinyin;
-            this.chars = chars;
-            this.freqs = freqs;
+            this.first = first;
+            this.count = count;
         }
     }
 
-    private static final class PhraseEntry {
-        final String pinyin;
-        final String word;
-        final int freq;
+    private final Map<String, List<Syllable>> sylByT9 = new HashMap<>(256);
+    private final PackedDictionary data;
+    private final PackedDictionary.Index full;
+    private final PackedDictionary.Index abbreviations;
 
-        PhraseEntry(String pinyin, String word, int freq) {
-            this.pinyin = pinyin;
-            this.word = word;
-            this.freq = freq;
+    private PinyinEngine(PackedDictionary data) throws IOException {
+        this.data = data;
+        int syllables = data.count(4);
+        int pos = 8;
+        for (int i = 0; i < syllables; i++) {
+            int t9Len = data.u8(pos);
+            int pyLen = data.u8(pos + 1);
+            int count = data.u16(pos + 2);
+            String t9 = data.text(pos + 4, t9Len);
+            String py = data.text(pos + 4 + t9Len, pyLen);
+            pos += 4 + t9Len + pyLen;
+            sylByT9.computeIfAbsent(t9, k -> new ArrayList<>()).add(new Syllable(t9, py, pos, count));
+            for (int j = 0; j < count; ++j) pos += 3 + data.u8(pos);
         }
-    }
-
-    private final Map<String, List<Syllable>> sylByT9;
-    private final String[] fullKeys;
-    private final PhraseEntry[][] fullItems;
-    private final String[] abbrKeys;
-    private final PhraseEntry[][] abbrItems;
-
-    private PinyinEngine(Map<String, List<Syllable>> sylByT9,
-            String[] fullKeys, PhraseEntry[][] fullItems,
-            String[] abbrKeys, PhraseEntry[][] abbrItems) {
-        this.sylByT9 = sylByT9;
-        this.fullKeys = fullKeys;
-        this.fullItems = fullItems;
-        this.abbrKeys = abbrKeys;
-        this.abbrItems = abbrItems;
+        full = data.new Index(pos, true);
+        abbreviations = data.new Index(full.end, true);
     }
 
     static PinyinEngine load(AssetManager assets, String assetPath) throws IOException {
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(assets.open(assetPath), 32768))) {
-            byte[] magic = new byte[4];
-            in.readFully(magic);
-            if (magic[0] != 'T' || magic[1] != '9' || magic[2] != 'P' || magic[3] != '1') {
-                throw new IOException("Invalid T9P1 magic");
-            }
-            byte[] buf = new byte[256];
-            int sylCount = in.readInt();
-            Map<String, List<Syllable>> sylByT9 = new HashMap<>(256);
-            for (int i = 0; i < sylCount; i++) {
-                int t9Len = in.readUnsignedByte();
-                int pyLen = in.readUnsignedByte();
-                int charCount = in.readUnsignedShort();
-                in.readFully(buf, 0, t9Len);
-                String t9 = new String(buf, 0, t9Len, StandardCharsets.US_ASCII);
-                in.readFully(buf, 0, pyLen);
-                String py = new String(buf, 0, pyLen, StandardCharsets.US_ASCII);
-                String[] chars = new String[charCount];
-                int[] freqs = new int[charCount];
-                for (int j = 0; j < charCount; j++) {
-                    int cLen = in.readUnsignedByte();
-                    int f = in.readUnsignedShort();
-                    in.readFully(buf, 0, cLen);
-                    chars[j] = new String(buf, 0, cLen, StandardCharsets.UTF_8);
-                    freqs[j] = f;
-                }
-                sylByT9.computeIfAbsent(t9, k -> new ArrayList<>()).add(new Syllable(t9, py, chars, freqs));
-            }
-
-            int fullCount = in.readInt();
-            String[] fullKeys = new String[fullCount];
-            PhraseEntry[][] fullItems = new PhraseEntry[fullCount][];
-            readPhraseSection(in, buf, fullCount, fullKeys, fullItems);
-
-            int abbrCount = in.readInt();
-            String[] abbrKeys = new String[abbrCount];
-            PhraseEntry[][] abbrItems = new PhraseEntry[abbrCount][];
-            readPhraseSection(in, buf, abbrCount, abbrKeys, abbrItems);
-
-            return new PinyinEngine(sylByT9, fullKeys, fullItems, abbrKeys, abbrItems);
-        }
+        return new PinyinEngine(new PackedDictionary(assets, assetPath, "T9P1"));
     }
 
-    private static void readPhraseSection(DataInputStream in, byte[] buf, int count,
-            String[] keys, PhraseEntry[][] items) throws IOException {
-        for (int i = 0; i < count; i++) {
-            int kLen = in.readUnsignedByte();
-            int n = in.readUnsignedShort();
-            in.readFully(buf, 0, kLen);
-            keys[i] = new String(buf, 0, kLen, StandardCharsets.US_ASCII);
-            PhraseEntry[] arr = new PhraseEntry[n];
-            for (int j = 0; j < n; j++) {
-                int pLen = in.readUnsignedByte();
-                int wLen = in.readUnsignedByte();
-                int f = in.readUnsignedShort();
-                in.readFully(buf, 0, pLen);
-                String py = new String(buf, 0, pLen, StandardCharsets.US_ASCII);
-                in.readFully(buf, 0, wLen);
-                String word = new String(buf, 0, wLen, StandardCharsets.UTF_8);
-                arr[j] = new PhraseEntry(py, word, f);
+    private void addPhrases(PackedDictionary.Index index, int row, boolean firstOnly, int bonus,
+            int consumed, String pinned, ImeConfig.UserFreqStore userFreq,
+            List<Candidate> out, Set<String> pills) {
+        int pos = index.first(row);
+        int count = index.items(row);
+        for (int j = 0; j < count && (!firstOnly || j == 0); ++j) {
+            int pyLen = data.u8(pos);
+            int wordLen = data.u8(pos + 1);
+            String py = data.text(pos + 4, pyLen);
+            if (pinned == null || matchesPinned(py, pinned)) {
+                String word = data.text(pos + 4 + pyLen, wordLen);
+                int boost = userFreq == null ? 0 : userFreq.boost("zh", word);
+                out.add(new Candidate(word, consumed, py, data.u16(pos + 2) + bonus + boost));
+                if (pills != null) addFirstSyl(pills, py);
             }
-            items[i] = arr;
+            pos += 4 + pyLen + wordLen;
         }
     }
 
@@ -162,41 +111,26 @@ final class PinyinEngine {
         Set<String> sylPills = new LinkedHashSet<>();
 
         // 1. Exact full-pinyin multi-character phrases
-        int fIdx = Arrays.binarySearch(fullKeys, digits);
+        byte[] key = digits.getBytes(StandardCharsets.UTF_8);
+        ImeConfig.UserFreqStore boosts = learn ? userFreq : null;
+        int fIdx = full.find(key);
         if (fIdx >= 0) {
-            for (PhraseEntry e : fullItems[fIdx]) {
-                if (pinnedSyl != null && !matchesPinned(e.pinyin, pinnedSyl)) continue;
-                int boost = learn && userFreq != null ? userFreq.boost("zh", e.word) : 0;
-                all.add(new Candidate(e.word, digits.length(), e.pinyin, e.freq + 50000 + boost));
-                addFirstSyl(sylPills, e.pinyin);
-            }
+            addPhrases(full, fIdx, false, 50000, digits.length(), pinnedSyl, boosts, all, sylPills);
         }
 
-        // 2. Prefix full-pinyin phrases (for digits >= 3, e.g. 9466 -> zhongguo)
+        // 2. Prefix full-pinyin phrases
         if (digits.length() >= 3) {
             int start = fIdx >= 0 ? fIdx + 1 : -fIdx - 1;
-            int scanned = 0;
-            for (int i = start; i < fullKeys.length && scanned < 28; i++) {
-                if (!fullKeys[i].startsWith(digits)) break;
-                scanned++;
-                PhraseEntry top = fullItems[i][0];
-                if (pinnedSyl != null && !matchesPinned(top.pinyin, pinnedSyl)) continue;
-                int boost = learn && userFreq != null ? userFreq.boost("zh", top.word) : 0;
-                all.add(new Candidate(top.word, digits.length(), top.pinyin, top.freq + 20000 + boost));
-                addFirstSyl(sylPills, top.pinyin);
+            for (int i = start; i < full.size() && i < start + 28; i++) {
+                if (!full.startsWith(i, key)) break;
+                addPhrases(full, i, true, 20000, digits.length(), pinnedSyl, boosts, all, sylPills);
             }
         }
 
-        // 3. Initials abbreviation phrases (e.g. 64 -> nh -> 你好, 94 -> zg -> 中国)
+        // 3. Initials abbreviations do not add syllable pills.
         if (digits.length() >= 2 && digits.length() <= 4) {
-            int aIdx = Arrays.binarySearch(abbrKeys, digits);
-            if (aIdx >= 0) {
-                for (PhraseEntry e : abbrItems[aIdx]) {
-                    if (pinnedSyl != null && !matchesPinned(e.pinyin, pinnedSyl)) continue;
-                    int boost = learn && userFreq != null ? userFreq.boost("zh", e.word) : 0;
-                    all.add(new Candidate(e.word, digits.length(), e.pinyin, e.freq + 15000 + boost));
-                }
-            }
+            int row = abbreviations.find(key);
+            if (row >= 0) addPhrases(abbreviations, row, false, 15000, digits.length(), pinnedSyl, boosts, all, null);
         }
 
         // 4. First-syllable single characters (longest valid syllable prefix down to 1)
@@ -219,11 +153,14 @@ final class PinyinEngine {
         for (Syllable s : matchedFirstSyls) {
             boolean exactFull = s.t9.length() == digits.length();
             int lenBonus = exactFull ? 32000 : (s.t9.length() * 3500);
-            int maxChars = exactFull ? Math.min(s.chars.length, 32) : Math.min(s.chars.length, 10);
+            int maxChars = Math.min(s.count, exactFull ? 32 : 10);
+            int pos = s.first;
             for (int j = 0; j < maxChars; j++) {
-                String ch = s.chars[j];
+                int length = data.u8(pos);
+                String ch = data.text(pos + 3, length);
                 int boost = learn && userFreq != null ? userFreq.boost("zh", ch) : 0;
-                all.add(new Candidate(ch, s.t9.length(), s.pinyin, s.freqs[j] + lenBonus + boost));
+                all.add(new Candidate(ch, s.t9.length(), s.pinyin, data.u16(pos + 1) + lenBonus + boost));
+                pos += 3 + length;
             }
         }
 

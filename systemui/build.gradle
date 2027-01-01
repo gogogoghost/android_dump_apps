@@ -7,7 +7,7 @@ android {
     defaultConfig {
         applicationId = 'com.android.systemui'
         targetSdk = Integer.parseInt(systemUiApi)
-        versionCode = (systemUiApi == '29') ? 290001 : 270001
+        versionCode = (systemUiApi == '29') ? 290002 : 270002
         manifestPlaceholders.usbDebuggingPermission = (systemUiApi == '29') ?
                 'android.permission.MANAGE_DEBUGGING' : 'android.permission.MANAGE_USB'
     }

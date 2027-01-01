@@ -28,7 +28,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.Executors;
+import cc.jaxy.oos.common.KeypadWorker;
 import java.util.concurrent.ExecutorService;
 import cc.jaxy.oos.common.KeypadLid;
 import cc.jaxy.oos.systemui.databinding.KeyguardScreenBinding;
@@ -44,7 +44,7 @@ public final class Keyguard {
     private int lidState = KeypadLid.UNKNOWN;
     private boolean physicalLidReported;
     private boolean systemReady;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService worker = KeypadWorker.serial("KeyguardWork");
     private final List<IKeyguardStateCallback> observers = new ArrayList<>();
     private final List<IKeyguardDismissCallback> dismissRequests = new ArrayList<>();
     private final List<LockPatternView.Cell> cells = new ArrayList<>();

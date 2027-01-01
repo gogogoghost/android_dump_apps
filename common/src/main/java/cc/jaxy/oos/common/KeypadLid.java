@@ -33,7 +33,7 @@ public final class KeypadLid {
 
     private static String readFormFactor() {
         String fallback = "candybar";
-        if ("weeknd".equals(Build.DEVICE)) fallback = "flip";
+        if ("weeknd".equals(Build.DEVICE) || "Nokia 2780".equals(Build.DEVICE)) fallback = "flip";
         else if ("argon".equals(Build.DEVICE)) fallback = "slider";
         try {
             String formFactor = (String) Class.forName("android.os.SystemProperties")

@@ -11,14 +11,13 @@ import android.widget.Toast;
 import java.util.Arrays;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 import cc.jaxy.oos.common.databinding.KeypadActionsBinding;
 
 public abstract class KeyActivity extends Activity {
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    private static final ExecutorService WORKER = KeypadWorker.serial("KeypadWork");
     private KeypadActionsBinding actions;
 
     protected final void bindActions(KeypadActionsBinding binding) {

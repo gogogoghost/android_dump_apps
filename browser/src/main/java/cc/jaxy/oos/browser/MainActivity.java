@@ -33,7 +33,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import cc.jaxy.oos.common.KeypadWorker;
 import java.util.concurrent.Future;
 import cc.jaxy.oos.browser.databinding.BrowserActivityBinding;
 import cc.jaxy.oos.common.KeyActivity;
@@ -46,7 +46,7 @@ public final class MainActivity extends KeyActivity {
     private static final int SELECT_FILE = 41;
     private static final int DOWNLOAD_PERMISSION = 42;
 
-    private final ExecutorService readerExec = Executors.newSingleThreadExecutor();
+    private final ExecutorService readerExec = KeypadWorker.serial("Reader");
     private BrowserActivityBinding binding;
     private BookmarkStore store;
     private WebView webView;
@@ -142,6 +142,19 @@ public final class MainActivity extends KeyActivity {
                 || "https".equalsIgnoreCase(data.getScheme()))) {
             openUrl(data.toString(), false);
         }
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (webView != null && viewMode == MODE_WEB) webView.onResume();
+    }
+
+    @Override protected void onStop() {
+        if (webView != null) {
+            if (viewMode == MODE_WEB) webView.onPause();
+            else if (fileSelection == null) destroyWebView();
+        }
+        super.onStop();
     }
 
     @Override protected void onDestroy() {

@@ -1,4 +1,13 @@
 <resources>
+    <string name="volume_media">媒体</string>
+    <string name="volume_ring">铃声</string>
+    <string name="volume_call">通话</string>
+    <string name="volume_alarm">闹钟</string>
+    <string name="volume_notification">通知</string>
+    <string name="volume_other">音量</string>
+    <string name="volume_safe">已达安全音量上限</string>
+    <string name="volume_vibrate">振动</string>
+    <string name="volume_silent">静音</string>
     <string name="app_name">键盘系统界面</string>
     <string name="events">通知</string>
     <string name="no_events">暂无通知</string>

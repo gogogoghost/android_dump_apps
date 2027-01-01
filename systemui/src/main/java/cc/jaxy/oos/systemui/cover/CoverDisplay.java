@@ -24,6 +24,7 @@ import cc.jaxy.oos.systemui.R;
 
 /** Owns glance-display state. Call its public methods on the SystemUI main thread. */
 public final class CoverDisplay {
+    private static final String COVER_WAKE = "cc.jaxy.oos.action.COVER_WAKE";
     private static final String SHOW_NOTIFICATIONS = "lock_screen_show_notifications";
     private static final long MINUTE_MILLIS = 60_000;
 
@@ -38,6 +39,8 @@ public final class CoverDisplay {
     private NumberFormat countFormat;
     private int batteryLevel = -1;
     private boolean charging;
+    private String volumeTitle = "";
+    private String volumeLevel = "";
 
     public static CoverDisplay create(Context context) {
         return "weeknd".equals(SystemProperties.get("ro.keypad.cover_display")) ? new CoverDisplay(context) : null;
@@ -62,7 +65,10 @@ public final class CoverDisplay {
                 charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
             } else if (TelephonyManager.ACTION_PHONE_STATE_CHANGED.equals(action)) {
                 state.setRinging(TelephonyManager.EXTRA_STATE_RINGING.equals(intent.getStringExtra(TelephonyManager.EXTRA_STATE)), now);
-            } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
+            } else if (Intent.ACTION_SCREEN_OFF.equals(action) || Intent.ACTION_POWER_CONNECTED.equals(action)
+                    || Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
+                // The first close may arrive while Android is still finishing boot.
+                // Display-off is a second opportunity once fb0 has released the bus.
                 state.wake(now);
             } else if (Intent.ACTION_USER_UNLOCKED.equals(action)) {
                 updatePrivacy();
@@ -71,6 +77,13 @@ public final class CoverDisplay {
             } else {
                 resetFormats();
             }
+            update();
+        }
+    };
+
+    private final BroadcastReceiver sideKey = new BroadcastReceiver() {
+        @Override public void onReceive(Context ignored, Intent intent) {
+            state.wake(SystemClock.elapsedRealtime());
             update();
         }
     };
@@ -95,11 +108,14 @@ public final class CoverDisplay {
         filter.addAction(Intent.ACTION_TIME_CHANGED);
         filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         filter.addAction(Intent.ACTION_LOCALE_CHANGED);
-        filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_POWER_CONNECTED);
+        filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
         filter.addAction(Intent.ACTION_USER_UNLOCKED);
         filter.addAction(Intent.ACTION_SHUTDOWN);
         filter.addAction(TelephonyManager.ACTION_PHONE_STATE_CHANGED);
         context.registerReceiver(receiver, filter);
+        context.registerReceiver(sideKey, new IntentFilter(COVER_WAKE), "android.permission.DEVICE_POWER", main);
         context.getContentResolver().registerContentObserver(Settings.Secure.getUriFor(SHOW_NOTIFICATIONS), false, settings);
         context.getContentResolver().registerContentObserver(Settings.System.getUriFor(Settings.System.TIME_12_24), false, settings);
     }
@@ -107,12 +123,24 @@ public final class CoverDisplay {
     public void stop() {
         if (transport == null) return;
         context.unregisterReceiver(receiver);
+        context.unregisterReceiver(sideKey);
         context.getContentResolver().unregisterContentObserver(settings);
         main.removeCallbacks(update);
         transport.close();
         transport = null;
         lastFrame = null;
         state.setLidClosed(false, SystemClock.elapsedRealtime());
+    }
+
+    public boolean isClosed() {
+        return state.isClosed();
+    }
+
+    public void showVolume(String title, String level) {
+        volumeTitle = title;
+        volumeLevel = level;
+        state.showVolume(SystemClock.elapsedRealtime());
+        update();
     }
 
     public void setNotificationCount(int count) {
@@ -148,14 +176,16 @@ public final class CoverDisplay {
         Date date = new Date(wallTime);
         int count = state.visibleNotificationCount();
         String notice = count > 99 ? countFormat.format(99) + "+" : count > 0 ? countFormat.format(count) : "";
-        CoverFrame frame = new CoverFrame(page, clockFormat.format(date), dateFormat.format(date),
-                context.getString(R.string.cover_incoming_call), notice, batteryLevel, charging);
+        boolean volume = page == CoverState.Page.VOLUME;
+        CoverFrame frame = new CoverFrame(page, volume ? volumeLevel : clockFormat.format(date),
+                volume ? volumeTitle : dateFormat.format(date), context.getString(R.string.cover_incoming_call),
+                volume ? "" : notice, batteryLevel, charging);
         long expiry = state.nextExpiry(page);
         if (!frame.equals(lastFrame)) {
             transport.show(frame, expiry);
             lastFrame = frame;
         } else {
-            transport.extend(expiry);
+            transport.extend(frame, expiry);
         }
         long untilMinute = MINUTE_MILLIS - Math.floorMod(wallTime, MINUTE_MILLIS);
         main.postDelayed(update, Math.min(expiry - now, untilMinute));

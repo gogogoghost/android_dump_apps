@@ -41,7 +41,10 @@ final class CoverRenderer {
         canvas.scale(scale, scale);
         drawStatus(frame);
         if (frame.page == CoverState.Page.INCOMING_CALL) drawIncoming(frame);
-        else drawGlance(frame);
+        else if (frame.page == CoverState.Page.VOLUME) {
+            centered(frame.secondary, 69, 17, FOREGROUND, medium);
+            centered(frame.primary, 109, 28, ACCENT, medium);
+        } else drawGlance(frame);
         canvas.restore();
         pixels.clear();
         bitmap.copyPixelsToBuffer(pixels);
@@ -77,8 +80,8 @@ final class CoverRenderer {
     }
 
     private void drawGlance(CoverFrame frame) {
-        centered(frame.time, 82, 37, FOREGROUND, medium);
-        centered(frame.date, 104, 13, SECONDARY, regular);
+        centered(frame.primary, 82, 37, FOREGROUND, medium);
+        centered(frame.secondary, 104, 13, SECONDARY, regular);
         if (frame.notifications.isEmpty()) return;
         text.setTypeface(medium);
         text.setTextSize(13);
@@ -113,7 +116,7 @@ final class CoverRenderer {
         glyph.close();
         canvas.drawPath(glyph, paint);
         centered(frame.callTitle, 107, 19, FOREGROUND, medium);
-        centered(frame.time, 133, 16, SECONDARY, regular);
+        centered(frame.primary, 133, 16, SECONDARY, regular);
     }
 
     private void centered(String value, float baseline, float size, int color, Typeface type) {

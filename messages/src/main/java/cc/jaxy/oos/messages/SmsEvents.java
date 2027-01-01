@@ -15,13 +15,13 @@ import android.telephony.SmsMessage;
 import android.telephony.SubscriptionManager;
 import android.text.TextUtils;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import cc.jaxy.oos.common.KeypadWorker;
 import cc.jaxy.oos.common.ContactCache;
 
 public final class SmsEvents extends BroadcastReceiver {
     static final String UPDATED = "cc.jaxy.oos.messages.UPDATED";
     static final int NOTIF_INCOMING_ID = 2;
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    private static final ExecutorService WORKER = KeypadWorker.serial("SmsEvents");
 
     @Override public void onReceive(Context context, Intent intent) {
         if (!Telephony.Sms.Intents.SMS_DELIVER_ACTION.equals(intent.getAction())) return;

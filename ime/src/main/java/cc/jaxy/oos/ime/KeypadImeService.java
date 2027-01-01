@@ -31,7 +31,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import cc.jaxy.oos.common.KeyNavigation;
+import cc.jaxy.oos.common.KeypadWorker;
 import cc.jaxy.oos.ime.databinding.ImeBarBinding;
 
 public final class KeypadImeService extends InputMethodService {
@@ -48,7 +49,7 @@ public final class KeypadImeService extends InputMethodService {
     };
     private static final Map<Character, Character> KANA_CYCLE = buildKanaCycle();
 
-    private final ExecutorService loader = Executors.newSingleThreadExecutor();
+    private final ExecutorService loader = KeypadWorker.serial("T9Loader");
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, T9WordDict> wordDicts = new HashMap<>();
     private final Set<String> loadingDicts = new HashSet<>();
@@ -101,7 +102,6 @@ public final class KeypadImeService extends InputMethodService {
         super.onCreate();
         userFreq = new ImeConfig.UserFreqStore(this);
         modes = ImeConfig.enabledModes(this);
-        preloadCurrentDict();
     }
 
     @Override public void onDestroy() {
@@ -147,8 +147,8 @@ public final class KeypadImeService extends InputMethodService {
         inputActive = info != null && info.inputType != InputType.TYPE_NULL;
         reloadModesPreservingSelection();
         classifyInputType(info);
-        preloadCurrentDict();
         if (inputActive) {
+            preloadCurrentDict();
             showWindow(true);
             updateInputViewShown();
             broadcastState(true, currentBadge());
@@ -264,6 +264,18 @@ public final class KeypadImeService extends InputMethodService {
         return m.badge;
     }
 
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level < TRIM_MEMORY_RUNNING_LOW) return;
+        String active = inputActive ? currentMode().id : null;
+        if (!"zh".equals(active)) pinyinEngine = null;
+        wordDicts.keySet().removeIf(id -> !id.equals(active));
+    }
+
+    private boolean needsDictionary(String id) {
+        return inputActive && !loader.isShutdown() && id.equals(currentMode().id);
+    }
+
     private void preloadCurrentDict() {
         ImeConfig.Mode m = currentMode();
         if (!m.predictive) return;
@@ -275,12 +287,13 @@ public final class KeypadImeService extends InputMethodService {
                 try {
                     PinyinEngine eng = PinyinEngine.load(getAssets(), "dicts/zh.t9p");
                     main.post(() -> {
+                        loadingDicts.remove(id);
+                        if (!needsDictionary(id)) return;
                         pinyinEngine = eng;
-                        if (digits.length() > 0 && "zh".equals(currentMode().id)) requery();
+                        if (digits.length() > 0) requery();
                     });
                 } catch (Exception e) {
                     Log.e(TAG, "Failed to load zh.t9p", e);
-                } finally {
                     main.post(() -> loadingDicts.remove(id));
                 }
             });
@@ -290,12 +303,14 @@ public final class KeypadImeService extends InputMethodService {
                 try {
                     T9WordDict dict = T9WordDict.load(getAssets(), id, file);
                     main.post(() -> {
+                        loadingDicts.remove(id);
+                        if (!needsDictionary(id)) return;
+                        wordDicts.clear();
                         wordDicts.put(id, dict);
-                        if ((digits.length() > 0 || kanaBuf.length() > 0) && id.equals(currentMode().id)) requery();
+                        if (digits.length() > 0 || kanaBuf.length() > 0) requery();
                     });
                 } catch (Exception e) {
                     Log.e(TAG, "Failed to load " + file, e);
-                } finally {
                     main.post(() -> loadingDicts.remove(id));
                 }
             });
@@ -321,6 +336,7 @@ public final class KeypadImeService extends InputMethodService {
     // ==================== Hardware Key Handling ====================
 
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (KeyNavigation.isVolumeKey(keyCode)) return false;
         if (!inputActive) return super.onKeyDown(keyCode, event);
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return super.onKeyDown(keyCode, event);
@@ -555,6 +571,7 @@ public final class KeypadImeService extends InputMethodService {
     }
 
     @Override public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (KeyNavigation.isVolumeKey(keyCode)) return false;
         boolean wasConsumed = consumedDownKeys.remove(keyCode);
         if (wasConsumed) {
             if (keyCode == KeyEvent.KEYCODE_0 && pendingPhoneZero) {

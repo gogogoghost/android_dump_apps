@@ -2,6 +2,10 @@
 
 Shared feature-phone (keypad-first, small-screen) Android apps and standalone SystemUI themed as **OrangeOS** (flat dark theme, `#FF7A00` primary accent, transparent immersive status bar, `120 dpi` `240×320` tuned typography). Designed to be referenced by multiple LineageOS / AOSP device ports from a single source repository.
 
+## Keypad performance and volume keys
+
+Use the [feature-phone porting standard](docs/FEATURE_PHONE_OPTIMIZATION.md) for the process budget, memory tests, app lifecycle and audio policy on both targets. Run `scripts/profile-keypad.py` for a read-only device snapshot. The volume overlay follows the stream selected by Android and yields to the cover when the flip is shut.
+
 ## Modules
 
 - `common` — shared OrangeOS theme, flat softkeys, D-pad/keypad navigation, multi-tap `KeypadEditText`, unified bottom sheets (`KeypadDialogs`: options with `1–9` quick pick, confirm, input, live slider), Switch row component (`MenuActivity.Item.toggle`), lists, and forms
@@ -71,6 +75,14 @@ Keep ONE checkout of `android_dumb_apps` (for example `~/project/android_dumb_ap
    endif
    ```
    *(Works cleanly with external absolute paths outside `$(TOPDIR)` and never copies APKs or sources into the device tree.)*
+
+## Flip phones and the cover display
+
+Weeknd uses the same 15 APKs as Argon. Build with the target framework JAR and choose `-PsystemUiApi=29` for Weeknd, or `-PsystemUiApi=27` for Argon. Keep each ROM's APK output in its own directory.
+
+On Weeknd, `ro.keypad.form_factor=flip` selects flip behavior. The system publishes the current lid state as a sticky broadcast. With `ro.keypad.cover_display=weeknd`, SystemUI renders 128 × 160 RGB565 frames. The phone policy broadcasts `cc.jaxy.oos.action.COVER_WAKE` for an external key. The receiver requires the sender to hold DEVICE_POWER. A closed lid, external key, charger transition or new visible notification opens a seven-second glance. The incoming call page omits caller details. Opening the phone dismisses the cover without answering or ending a call.
+
+The device service authenticates the SystemUI UID and checks the Hall sensor. The kernel arbitrates the shared SPI bus and backlights. Keep the service out of recovery. Run `scripts/test-cover.sh` with a local JDK to check the state transitions and notification privacy.
 
 ## Notes
 

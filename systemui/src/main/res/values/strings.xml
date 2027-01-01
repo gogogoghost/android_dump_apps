@@ -1,4 +1,14 @@
 <resources>
+    <string name="volume_media">Media</string>
+    <string name="volume_ring">Ringtone</string>
+    <string name="volume_call">Call</string>
+    <string name="volume_alarm">Alarm</string>
+    <string name="volume_notification">Notifications</string>
+    <string name="volume_other">Volume</string>
+    <string name="volume_safe">Safe volume limit</string>
+    <string name="volume_vibrate">Vibrate</string>
+    <string name="volume_silent">Silent</string>
+    <string name="volume_level" translatable="false">%1$d / %2$d</string>
     <string name="app_name">Keypad System UI</string>
     <string name="events">Alerts</string>
     <string name="no_events">No new alerts</string>

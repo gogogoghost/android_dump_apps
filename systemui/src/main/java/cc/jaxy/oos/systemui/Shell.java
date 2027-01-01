@@ -191,7 +191,7 @@ public final class Shell {
             return false;
         });
         registerSystemCallbacks();
-        initTorch();
+        new VolumePanel(context, inflater, windows, coverDisplay, stripHeight()).register();
     }
 
     private void initTorch() {
@@ -784,6 +784,7 @@ public final class Shell {
     }
 
     private boolean handleKey(KeyEvent event) {
+        if (KeyNavigation.isVolumeKey(event.getKeyCode())) return false;
         if (lockVisible) return keyguard.handleKey(event);
         if (events == null) return false;
         if (KeyNavigation.loopList(events.list, event)) return true;
@@ -1115,6 +1116,7 @@ public final class Shell {
             items.add(context.getString(R.string.qs_bluetooth, context.getText(on ? R.string.qs_on : R.string.qs_off)));
             actions.add(() -> { try { if (on) bt.disable(); else bt.enable(); } catch (SecurityException ignored) { } });
         }
+        if (torchCameraId == null) initTorch();
         if (torchAvailable()) {
             items.add(context.getString(R.string.qs_flashlight, context.getText(isTorchOn() ? R.string.qs_on : R.string.qs_off)));
             actions.add(this::toggleTorch);

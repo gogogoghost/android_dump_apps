@@ -81,7 +81,6 @@ public final class MainActivity extends KeyActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        initTorch();
         IntentFilter packages = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
         packages.addAction(Intent.ACTION_PACKAGE_REMOVED);
         packages.addAction(Intent.ACTION_PACKAGE_CHANGED);
@@ -94,8 +93,10 @@ public final class MainActivity extends KeyActivity {
 
     @Override protected void onDestroy() {
         unregisterReceiver(packageChanges);
-        CameraManager cm = getSystemService(CameraManager.class);
-        if (cm != null && torchCallback != null) cm.unregisterTorchCallback(torchCallback);
+        if (torchCallback != null) {
+            CameraManager cm = getSystemService(CameraManager.class);
+            if (cm != null) cm.unregisterTorchCallback(torchCallback);
+        }
         if (wallpaperBitmap != null) {
             wallpaperBitmap.recycle();
             wallpaperBitmap = null;
@@ -125,11 +126,8 @@ public final class MainActivity extends KeyActivity {
         } catch (Exception ignored) { }
     }
 
-    private boolean torchAvailable() {
-        return torchCameraId != null || (SYSFS_TORCH.exists() && SYSFS_TORCH.canWrite());
-    }
-
     private void toggleTorch() {
+        if (torchCameraId == null) initTorch();
         boolean next = !torchOn;
         if (torchCameraId != null) {
             CameraManager cm = getSystemService(CameraManager.class);
@@ -167,8 +165,10 @@ public final class MainActivity extends KeyActivity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        cancelMove();
-        showStandby();
+        if (standby == null) {
+            cancelMove();
+            showStandby();
+        }
     }
 
     @Override protected void onResume() {
@@ -179,6 +179,16 @@ public final class MainActivity extends KeyActivity {
             applyStandbyShortcuts();
         }
         if (grid != null && movingIndex < 0) refreshGrid();
+    }
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW) appIconCache.evictAll();
+        if (level >= TRIM_MEMORY_BACKGROUND && grid == null) {
+            appsGeneration++;
+            gridApps.clear();
+            appsStale = true;
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -194,6 +204,7 @@ public final class MainActivity extends KeyActivity {
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         standby = StandbyBinding.inflate(getLayoutInflater());
+        dateLocale = null;
         bindActions(standby.actions);
         standby.actions.getRoot().setBackgroundColor(0);
         setContentView(standby.getRoot());
@@ -316,9 +327,14 @@ public final class MainActivity extends KeyActivity {
         }
     }
 
+    private Locale dateLocale;
+
     private void updateDate() {
         if (standby == null) return;
-        String pattern = android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEE MMMd");
+        Locale locale = Locale.getDefault();
+        if (locale.equals(dateLocale)) return;
+        dateLocale = locale;
+        String pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "EEE MMMd");
         standby.date.setFormat12Hour(pattern);
         standby.date.setFormat24Hour(pattern);
     }
@@ -621,6 +637,7 @@ public final class MainActivity extends KeyActivity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (KeyNavigation.isVolumeKey(event.getKeyCode())) return super.dispatchKeyEvent(event);
         if (event.getKeyCode() == KeyEvent.KEYCODE_ENDCALL) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
                 if (movingIndex >= 0) cancelMove();

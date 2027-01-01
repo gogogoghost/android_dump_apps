@@ -15,7 +15,7 @@ import java.util.concurrent.Executors;
 final class CoverTransport {
     private static final int WIDTH = 128;
     private static final int HEIGHT = 160;
-    private static final int IO_TIMEOUT_MILLIS = 850;
+    private static final int IO_TIMEOUT_MILLIS = 1200;
     private static final int TRANSFER_GRACE_MILLIS = 2_000;
     private static final byte[] DRAW = {'O', 'C', 'V', '1', 1, 0, 0, 0};
     private static final byte[] BLANK = {'O', 'C', 'V', '1', 2, 0, 0, 0};
@@ -43,8 +43,12 @@ final class CoverTransport {
         submit(frame);
     }
 
-    synchronized void extend(long expiry) {
-        if (!closed && awake.isHeld()) keepAwake(expiry);
+    synchronized void extend(CoverFrame frame, long expiry) {
+        if (closed) return;
+        // Failure releases the wake lock. Resend even an identical clock frame
+        // on the next event, e.g. when the transport becomes ready after boot.
+        if (awake.isHeld()) keepAwake(expiry);
+        else show(frame, expiry);
     }
 
     synchronized void blank() {

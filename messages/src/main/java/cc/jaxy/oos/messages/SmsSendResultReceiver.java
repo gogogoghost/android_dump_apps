@@ -4,10 +4,10 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import cc.jaxy.oos.common.KeypadWorker;
 
 public final class SmsSendResultReceiver extends BroadcastReceiver {
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    private static final ExecutorService WORKER = KeypadWorker.serial("SmsResult");
 
     @Override public void onReceive(Context context, Intent intent) {
         String token = intent.getStringExtra("token");

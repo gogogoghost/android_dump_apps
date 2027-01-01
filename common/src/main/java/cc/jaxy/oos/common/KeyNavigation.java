@@ -9,6 +9,11 @@ import android.widget.ListView;
 public final class KeyNavigation {
     private KeyNavigation() { }
 
+    public static boolean isVolumeKey(int key) {
+        return key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN
+                || key == KeyEvent.KEYCODE_VOLUME_MUTE;
+    }
+
     public static Bundle saveListPosition(ListView list) {
         int first = list.getFirstVisiblePosition();
         int selected = list.getSelectedItemPosition();
